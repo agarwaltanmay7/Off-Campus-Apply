@@ -1,0 +1,8 @@
+{
+  "name": "Off Campus Apply",
+  "description": "Cold email and referral outreach studio for college students applying to off-campus internships and full-time software roles via Google Sheets and Gmail.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
