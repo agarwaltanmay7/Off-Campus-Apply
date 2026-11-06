@@ -102,11 +102,24 @@ export interface SaveGmailDraftInput {
   subject: string;
   body: string;
   existingGmailDraftId?: string;
+  threadId?: string;
+  attachmentPdfName?: string;
+  attachmentPdfBase64?: string;
 }
 
 export interface SaveGmailDraftResult {
   gmailDraftId: string;
   messageId?: string;
+  threadId?: string;
+}
+
+function wrapBase64Lines(base64Str: string, lineLength = 76): string {
+  const clean = base64Str.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  const chunks: string[] = [];
+  for (let i = 0; i < clean.length; i += lineLength) {
+    chunks.push(clean.slice(i, i + lineLength));
+  }
+  return chunks.join('\r\n');
 }
 
 export async function saveDraftToGmailApi(
@@ -122,18 +135,50 @@ export async function saveDraftToGmailApi(
     ? `"${safeRecipientName}" <${input.toEmail.trim()}>`
     : input.toEmail.trim();
 
-  const mimeLines = [
-    `To: ${toHeader}`,
-    `Subject: ${encodeMimeHeaderUtf8(input.subject)}`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    input.body
-  ];
+  let mimeLines: string[];
+
+  if (input.attachmentPdfBase64 && input.attachmentPdfName) {
+    const boundary = `apple_mail_studio_${Date.now().toString(36)}`;
+    const safeFileName = input.attachmentPdfName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    mimeLines = [
+      `To: ${toHeader}`,
+      `Subject: ${encodeMimeHeaderUtf8(input.subject)}`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/mixed; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Transfer-Encoding: 8bit',
+      '',
+      input.body,
+      '',
+      `--${boundary}`,
+      `Content-Type: application/pdf; name="${safeFileName}"`,
+      `Content-Disposition: attachment; filename="${safeFileName}"`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      wrapBase64Lines(input.attachmentPdfBase64),
+      `--${boundary}--`
+    ];
+  } else {
+    mimeLines = [
+      `To: ${toHeader}`,
+      `Subject: ${encodeMimeHeaderUtf8(input.subject)}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Transfer-Encoding: 8bit',
+      '',
+      input.body
+    ];
+  }
 
   const rawMime = mimeLines.join('\r\n');
   const encodedRaw = toBase64Url(rawMime);
+
+  const messagePayload: { raw: string; threadId?: string } = { raw: encodedRaw };
+  if (input.threadId) {
+    messagePayload.threadId = input.threadId;
+  }
 
   // If this draft was already saved to Gmail, try updating it first
   if (input.existingGmailDraftId) {
@@ -149,7 +194,7 @@ export async function saveDraftToGmailApi(
         },
         body: JSON.stringify({
           id: input.existingGmailDraftId,
-          message: { raw: encodedRaw }
+          message: messagePayload
         })
       }
     );
@@ -158,7 +203,8 @@ export async function saveDraftToGmailApi(
       const data = await updateRes.json();
       return {
         gmailDraftId: data.id,
-        messageId: data.message?.id
+        messageId: data.message?.id,
+        threadId: data.message?.threadId || input.threadId
       };
     }
     if (updateRes.status === 401 || updateRes.status === 403) {
@@ -177,7 +223,7 @@ export async function saveDraftToGmailApi(
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        message: { raw: encodedRaw }
+        message: messagePayload
       })
     }
   );
@@ -197,7 +243,8 @@ export async function saveDraftToGmailApi(
   const data = await createRes.json();
   return {
     gmailDraftId: data.id,
-    messageId: data.message?.id
+    messageId: data.message?.id,
+    threadId: data.message?.threadId || input.threadId
   };
 }
 

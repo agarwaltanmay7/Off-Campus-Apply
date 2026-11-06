@@ -27,42 +27,33 @@
   }
 }
 
-@keyframes floatSlow {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
-  }
-  50% {
-    transform: translateY(-6px) scale(1.02);
-  }
+.apple-studio-canvas {
+  background-color: #F5F5F7;
+  color: #1D1D1F;
 }
 
-@keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.65;
-  }
-  50% {
-    opacity: 1;
-  }
+.dark .apple-studio-canvas {
+  background-color: #000000;
+  color: #F5F5F7;
 }
 
-.student-aurora-bg {
-  background-color: #F6F7FB;
-  background-image:
-    radial-gradient(at 8% 6%, rgba(99, 102, 241, 0.14) 0px, transparent 42%),
-    radial-gradient(at 92% 10%, rgba(236, 72, 153, 0.12) 0px, transparent 40%),
-    radial-gradient(at 52% 92%, rgba(14, 165, 233, 0.11) 0px, transparent 48%);
+/* Subtle macOS scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
-.dark .student-aurora-bg {
-  background-color: #070913;
-  background-image:
-    radial-gradient(at 10% 8%, rgba(99, 102, 241, 0.22) 0px, transparent 45%),
-    radial-gradient(at 90% 12%, rgba(217, 70, 239, 0.16) 0px, transparent 42%),
-    radial-gradient(at 50% 95%, rgba(16, 185, 129, 0.12) 0px, transparent 50%);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.animate-float-slow {
-  animation: floatSlow 5s ease-in-out infinite;
+::-webkit-scrollbar-thumb {
+  background: rgba(134, 134, 139, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(134, 134, 139, 0.48);
 }
 
 .gsi-material-button {

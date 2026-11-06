@@ -15,6 +15,84 @@ export interface StudentProfile {
   githubUrl: string;
   portfolioUrl: string;
   topSkills: string;
+  resumePdfName?: string;
+  resumePdfBase64?: string;
+  resumePdfSizeKb?: number;
+}
+
+export function extractProfileDetailsFromResumeText(rawText: string): {
+  extractedSkills: string[];
+  extractedHighlight?: string;
+} {
+  const knownSkills = [
+    'Product Strategy', 'SQL', 'Tableau', 'PowerBI', 'Financial Modeling', 'DCF',
+    'LBO', 'Market Sizing', 'GTM Strategy', 'A/B Testing', 'Python', 'React',
+    'TypeScript', 'Node.js', 'AWS', 'Docker', 'Excel', 'Unit Economics',
+    'Cohort Analysis', 'Agile', 'JIRA', 'Figma', 'GA4', 'Supply Chain',
+    'Six Sigma', 'Brand Management', 'Pricing Strategy', 'M&A', 'Valuation',
+    'User Research', 'Wireframing', 'Data Analytics', 'PostgreSQL', 'Snowflake'
+  ];
+  const lower = rawText.toLowerCase();
+  const extractedSkills = knownSkills.filter((skill) =>
+    lower.includes(skill.toLowerCase())
+  );
+
+  const cgpaMatch = rawText.match(/(?:CGPA|GPA|CPI)[:\s]*([0-9]\.[0-9]{1,2}(?:\/10|\/4)?)/i);
+  const tierMatch = rawText.match(/\b(IIM\s?[A-Z]+|ISB|XLRI|FMS|SPJIMR|IIT\s?[A-Z]+|NIT|BITS|Dean's List|Gold Medalist|Top \d+%)\b/i);
+
+  let extractedHighlight: string | undefined;
+  if (cgpaMatch && tierMatch) {
+    extractedHighlight = `${tierMatch[1]} • ${cgpaMatch[1]} CGPA`;
+  } else if (cgpaMatch) {
+    extractedHighlight = `${cgpaMatch[1]} CGPA`;
+  } else if (tierMatch) {
+    extractedHighlight = tierMatch[1];
+  }
+
+  return {
+    extractedSkills: extractedSkills.slice(0, 8),
+    extractedHighlight,
+  };
+}
+
+export function generateUpcomingCoffeeChatSlots(now: Date = new Date()): string {
+  const formatSlotDate = (d: Date) =>
+    d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+  const slot1 = new Date(now);
+  slot1.setDate(now.getDate() + 2);
+  if (slot1.getDay() === 0) slot1.setDate(slot1.getDate() + 1);
+  if (slot1.getDay() === 6) slot1.setDate(slot1.getDate() + 2);
+
+  const slot2 = new Date(slot1);
+  slot2.setDate(slot1.getDate() + 2);
+  if (slot2.getDay() === 0) slot2.setDate(slot2.getDate() + 1);
+  if (slot2.getDay() === 6) slot2.setDate(slot2.getDate() + 2);
+
+  return `Would you be open to a brief 12-minute coffee chat on ${formatSlotDate(slot1)} (between 3:00 PM – 5:30 PM IST) or ${formatSlotDate(slot2)} (between 11:00 AM – 2:00 PM IST)? Happy to work around any window that suits your calendar and send a calendar invite right over.`;
+}
+
+export function buildGoogleCalendarReminderUrl(params: {
+  title: string;
+  details: string;
+  daysFromNow?: number;
+  durationMinutes?: number;
+}): string {
+  const start = new Date();
+  start.setDate(start.getDate() + (params.daysFromNow ?? 7));
+  start.setHours(10, 30, 0, 0);
+
+  const end = new Date(start.getTime() + (params.durationMinutes ?? 15) * 60 * 1000);
+
+  const toGCalTimestamp = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+  const url = new URL('https://calendar.google.com/calendar/render');
+  url.searchParams.set('action', 'TEMPLATE');
+  url.searchParams.set('text', params.title);
+  url.searchParams.set('details', params.details);
+  url.searchParams.set('dates', `${toGCalTimestamp(start)}/${toGCalTimestamp(end)}`);
+  return url.toString();
 }
 
 export interface StudentRoleTrackPreset {
@@ -74,6 +152,14 @@ export const STUDENT_ROLE_TRACKS: StudentRoleTrackPreset[] = [
     resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-vc-ib-2026',
     topSkills: 'DCF & LBO Valuation, SaaS Cohort Benchmarking, Deal Sourcing, Term Sheets, Due Diligence',
     academicHighlight: 'CFA Level II Candidate · Student Investment Fund Lead · Winner @ Valuation Olympiad'
+  },
+  {
+    id: 'track-mba-marketing',
+    label: 'MBA — FMCG, Brand Management & Category Growth',
+    shortTag: 'MBA / Brand & GenMan',
+    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-brand-genman-2026',
+    topSkills: 'Brand P&L, Retail GTM & Distribution, Category Assortment, Pricing Elasticity, Consumer Insights',
+    academicHighlight: 'National Finalist @ HUL L.I.M.E. · Marketing Club President · Ex-Growth Lead'
   }
 ];
 
@@ -239,9 +325,63 @@ export function generateExecutiveSubjectVariants(
     },
     {
       label: 'Founders’ Office / Impact',
-      subject: `${row.role} at ${row.company} — ${student.fullName} (${student.academicHighlight.split('·')[0].trim()})`
+      subject: `${row.role} at ${row.company} — ${student.academicHighlight.split('·')[0].trim()} (${student.fullName})`
     }
   ];
+}
+
+export interface MbaInterviewPrepKit {
+  elevatorPitch60Sec: string;
+  casePrompts: Array<{
+    type: string;
+    prompt: string;
+    meceFramework: string;
+  }>;
+  liveProjectToPpoEmail: string;
+}
+
+export function generateMbaInterviewAndLiveProjectKit(
+  row: ProspectRow,
+  student: StudentProfile
+): MbaInterviewPrepKit {
+  const elevatorPitch60Sec = `"Hi ${row.firstName}, I'm ${student.fullName} from ${student.university} (${student.academicHighlight}). My core focus is ${student.topSkills}, and I recently ${row.painPoint}. I've been closely tracking how ${row.company} ${row.observation}, which is why I'm targeting the ${row.role} role (${row.jobId}) where I can contribute to your team's roadmap from day one."`;
+
+  const casePrompts = [
+    {
+      type: `Case / Guesstimate #1 · ${row.company} Market & Unit Economics`,
+      prompt: `Estimate the incremental annual revenue and contribution-margin impact for ${row.company} if your team improves conversion/adoption by 10% in the ${row.role} workstream.`,
+      meceFramework: `1. Clarify scope & geography → 2. Segment addressable user/merchant cohorts (Top-tier vs Long-tail) → 3. Model ARPU × Frequency × Take-Rate → 4. Subtract variable CAC & fulfillment cost → 5. Propose 2 rollout experiments.`
+    },
+    {
+      type: `Case / Strategy #2 · 90-Day Bottleneck Diagnostic`,
+      prompt: `Given that ${row.company} recently ${row.observation}, what are the top 3 adoption risks over the next 6 months and how would you mitigate them?`,
+      meceFramework: `1. Supply/Technical friction → 2. Demand/Onboarding drop-off → 3. Unit-economics & retention payback. Anchor your answer on how you ${row.painPoint}.`
+    }
+  ];
+
+  const liveProjectToPpoEmail = `Hi ${row.firstName},
+
+I have been closely following how your team at ${row.company} ${row.observation}. ${row.customHook}
+
+I am currently pursuing my degree at ${student.university} (${student.academicHighlight}) and preparing for ${row.role} opportunities (${row.jobId}).
+
+Before formal summer/lateral hiring peaks, I would love to propose a zero-friction **4-Week Part-Time Live Project** for your team at ${row.company} (12–15 hrs/week alongside coursework).
+
+Specifically, since I recently ${row.painPoint}, I can own a scoped workstream around:
+• Competitor & cohort benchmarking for ${row.company}
+• Customer/funnel teardown & financial sensitivity modeling (${student.topSkills})
+• A ready-to-execute 5-slide recommendation deck for your team
+
+My 1-page CV is here (${student.resumeUrl}) and my prior work sample is here (${student.githubUrl}). Would you be open to a quick 10-minute call this week to see if a 4-week live sprint could be useful to your team?
+
+Warm regards,
+${student.fullName}`;
+
+  return {
+    elevatorPitch60Sec,
+    casePrompts,
+    liveProjectToPpoEmail
+  };
 }
 
 export interface ProspectRow {
@@ -270,6 +410,13 @@ export interface EmailTemplate {
 
 export type DraftStatus = 'needs_review' | 'approved' | 'sent' | 'replied';
 
+export type ConversionPipelineStage =
+  | 'outreach_sent'
+  | 'coffee_chat'
+  | 'case_tech_round'
+  | 'final_hm_round'
+  | 'offer_ppo';
+
 export interface EmailDraft {
   id: string;
   prospectId: string;
@@ -295,6 +442,11 @@ export interface EmailDraft {
   replySubject?: string;
   replyFrom?: string;
   replyThreadId?: string;
+  gmailThreadId?: string;
+  customJobDescription?: string;
+  activeTouchStage?: 1 | 2 | 3 | 4;
+  pipelineStage?: ConversionPipelineStage;
+  interviewNotes?: string;
 }
 
 export interface DeliverabilityAnalysis {
@@ -464,6 +616,32 @@ interface RoleArchetypeRule {
 
 const ROLE_ARCHETYPE_RULES: RoleArchetypeRule[] = [
   {
+    trackId: 'track-mba-marketing',
+    archetypeLabel: 'MBA — FMCG, Brand Management & Category Growth',
+    roleTriggers: [
+      'brand',
+      'fmcg',
+      'category',
+      'marketing',
+      'general management',
+      'tas',
+      'consumer',
+      'retail',
+      'd2c',
+      'trade'
+    ],
+    expectedSkills: [
+      'Brand P&L',
+      'Retail GTM & Distribution',
+      'Category Assortment',
+      'Pricing Elasticity',
+      'Consumer Insights',
+      'D2C Funnel'
+    ],
+    urlSlugTokens: ['brand', 'fmcg', 'genman', 'marketing', 'category', 'mba'],
+    slugSuffix: 'mba-brand-genman-2026'
+  },
+  {
     trackId: 'track-mba-finance',
     archetypeLabel: 'MBA — Venture Capital, PE, IB & Corp Dev',
     roleTriggers: [
@@ -626,16 +804,17 @@ export function analyzeResumeHealthAgainstRole(
   draft: EmailDraft,
   prospect?: ProspectRow
 ): ResumeHealthAnalysis {
+  const customJdText = (draft.customJobDescription || '').trim();
   const roleContextLower = `${draft.role} ${draft.contactTitle} ${draft.company} ${
     prospect?.observation || ''
-  } ${prospect?.painPoint || ''}`.toLowerCase();
+  } ${prospect?.painPoint || ''} ${customJdText}`.toLowerCase();
 
   // 1. Detect best-matching Role Archetype
   let matchedRule = ROLE_ARCHETYPE_RULES[ROLE_ARCHETYPE_RULES.length - 1];
   let bestTriggerCount = -1;
 
   for (const rule of ROLE_ARCHETYPE_RULES) {
-    const roleLower = draft.role.toLowerCase();
+    const roleLower = `${draft.role} ${customJdText.slice(0, 300)}`.toLowerCase();
     let scoreHits = 0;
     for (const trig of rule.roleTriggers) {
       if (roleLower.includes(trig)) {
@@ -653,13 +832,17 @@ export function analyzeResumeHealthAgainstRole(
   const recommendedTrack =
     STUDENT_ROLE_TRACKS.find((t) => t.id === matchedRule.trackId) || STUDENT_ROLE_TRACKS[0];
 
-  // Extract additional contextual tech/domain keywords from the company's hook & project
+  // Extract additional contextual tech/domain keywords from the company's hook, project, and pasted JD
   const contextualCandidates = [
     'Go',
     'TypeScript',
     'React',
+    'Next.js',
+    'Node.js',
     'Python',
     'Rust',
+    'Java',
+    'C++',
     'PostgreSQL',
     'Kafka',
     'Redis',
@@ -667,14 +850,32 @@ export function analyzeResumeHealthAgainstRole(
     'FastAPI',
     'ClickHouse',
     'Kubernetes',
+    'Docker',
+    'AWS',
+    'GCP',
+    'Microservices',
+    'System Design',
+    'PyTorch',
+    'RAG',
+    'LLM',
     'SQL',
+    'Product Strategy',
+    'PRD',
+    'Funnel Analytics',
+    'A/B Testing',
+    'Pricing',
+    'GTM',
+    'Market Entry',
     'Unit Economics',
     'Financial Modeling',
     'DCF',
     'LBO',
-    'PRD',
-    'Funnel Analytics',
-    'GTM'
+    'M&A',
+    'Due Diligence',
+    'P&L Ownership',
+    'Brand Management',
+    'Category Growth',
+    'Consumer Insights'
   ];
   const contextualRequired = contextualCandidates.filter((kw) =>
     roleContextLower.includes(kw.toLowerCase())
@@ -696,7 +897,6 @@ export function analyzeResumeHealthAgainstRole(
 
   for (const expected of combinedExpectedSkills) {
     const tokenLower = expected.toLowerCase();
-    // Check direct substring or primary keyword match
     const primaryWord = tokenLower.split(/\s+/)[0];
     if (
       studentSkillsLower.includes(tokenLower) ||
@@ -708,7 +908,7 @@ export function analyzeResumeHealthAgainstRole(
     }
   }
 
-  // --- SUB-SCORE 1: Resume Link Hygiene & Role Slug Alignment (0 - 30 pts) ---
+  // --- SUB-SCORE 1: Resume Link Hygiene & PDF Attachment (0 - 30 pts) ---
   const resumeUrlTrimmed = (studentProfile.resumeUrl || '').trim();
   const resumeUrlLower = resumeUrlTrimmed.toLowerCase();
   const isValidHttps = /^https:\/\/[^\s]+\.[^\s]+/.test(resumeUrlTrimmed);
@@ -725,13 +925,15 @@ export function analyzeResumeHealthAgainstRole(
   const isIncludedInBody =
     draft.body.toLowerCase().includes(resumeUrlLower) ||
     draft.body.toLowerCase().includes('drive.google.com') ||
-    draft.body.toLowerCase().includes('resume');
+    draft.body.toLowerCase().includes('resume') ||
+    Boolean(studentProfile.resumePdfBase64);
 
   let resumeLinkScore = 0;
   if (isValidHttps) resumeLinkScore += 10;
   if (isTrustedHost) resumeLinkScore += 8;
-  if (hasRoleSlugMatch) resumeLinkScore += 7;
+  if (hasRoleSlugMatch || Boolean(studentProfile.resumePdfBase64)) resumeLinkScore += 7;
   if (isIncludedInBody) resumeLinkScore += 5;
+  resumeLinkScore = Math.min(30, resumeLinkScore);
 
   const cleanStudentSlug =
     studentProfile.fullName
@@ -1390,6 +1592,70 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
         customHook: 'Put together a crisp 3-slide synergy valuation memo ready for a 10-minute review.'
       }
     ]
+  },
+  {
+    id: 'pack-mba-fmcg-genman',
+    name: 'MBA FMCG, Brand & General Management Cohort (4 Leaders)',
+    badge: 'Brand & GenMan Track',
+    description: 'Target sheet for MBA Summer Internships, Live Projects & Leadership Programs across Unilever (HUL), P&G, Amazon Category Management, and Tata Group.',
+    rows: [
+      {
+        id: 'fmcg-1',
+        email: 'kavita.deshmukh@unilever.com',
+        firstName: 'Kavita',
+        lastName: 'Deshmukh',
+        company: 'Hindustan Unilever (HUL)',
+        contactTitle: 'General Manager — Beauty & Wellbeing (B-School Alumna)',
+        role: 'ULIP Summer Intern — Brand Management & Category P&L',
+        jobId: 'HUL-ULIP-2026',
+        outreachType: 'alumni_connect',
+        observation: 'studied HUL’s premiumization strategy and quick-commerce channel pack architecture across metro dark stores',
+        painPoint: 'conducted a 400-consumer primary Conjoint pricing & pack-size audit across D2C skincare vs modern trade shelves',
+        customHook: 'As a National Finalist in our campus case track, I would love a 12-minute coffee chat on how HUL balances digital-first brand building with general trade depth.'
+      },
+      {
+        id: 'fmcg-2',
+        email: 'pranav.malhotra@pg.com',
+        firstName: 'Pranav',
+        lastName: 'Malhotra',
+        company: 'Procter & Gamble (P&G)',
+        contactTitle: 'Senior Brand Director — Fabric Care',
+        role: 'MBA Brand Management Intern — Consumer GTM',
+        jobId: 'PG-BRND-SUM26',
+        outreachType: 'hm_cold_pitch',
+        observation: 'followed P&G’s retail execution and superior value-proposition communication in Tier-2 liquid detergent adoption',
+        painPoint: 'built a regional distributor ROI & trade-scheme elasticity simulator that lifted repeat retailer orders by 18%',
+        customHook: 'Put together a 3-slide retail & quick-commerce GTM audit ready for a quick review.'
+      },
+      {
+        id: 'fmcg-3',
+        email: 'smriti.krishnan@amazon.com',
+        firstName: 'Smriti',
+        lastName: 'Krishnan',
+        company: 'Amazon',
+        contactTitle: 'Category Leader — Consumer Electronics (Alumna)',
+        role: 'MBA Category Management & Vendor P&L Intern',
+        jobId: 'AMZN-CAT-2026',
+        outreachType: 'referral_request',
+        observation: 'analyzed how Amazon’s automated vendor assortment and same-day Prime badge placement drive category conversion',
+        painPoint: 'modeled SKU-level contribution margin, ad-spend ROAS, and inventory turn optimization across 1,200 marketplace SKUs',
+        customHook: 'Would be super grateful for an internal referral check for Job ID AMZN-CAT-2026 if my category teardown looks strong.'
+      },
+      {
+        id: 'fmcg-4',
+        email: 'rajeshwar.tata@tata.com',
+        firstName: 'Rajeshwar',
+        lastName: 'Rao',
+        company: 'Tata Administrative Services (TAS)',
+        contactTitle: 'VP — Group Strategy & Leadership Programs',
+        role: 'TAS Summer Associate — General Management',
+        jobId: 'TAS-MBA-2026',
+        outreachType: 'recruiter_direct',
+        observation: 'followed Tata Group’s omnichannel synergy playbook across Titan, Trent (Zudio), and Tata Neu loyalty ecosystems',
+        painPoint: 'authored a store-expansion & working-capital efficiency benchmark comparing value-fashion retail formats across 25 cities',
+        customHook: 'Available for both the summer leadership cohort and any pre-summer strategic live project.'
+      }
+    ]
   }
 ];
 
@@ -1563,6 +1829,32 @@ I would welcome a brief 12-minute call to discuss my thesis or complete a live c
 Best regards,
 {{MyName}}
 {{PortfolioLink}}`
+  },
+  {
+    id: 'tpl-mba-live-project-ppo',
+    name: '08. MBA 4-Week Live Project → Summer Internship / PPO Pitch',
+    categoryLabel: 'Secret Weapon: Bypass Job Portals',
+    description: 'Proposes a low-risk, high-value 4-week semester Live Project (12 hrs/week) to a VP, Partner, or Founder so you can prove your execution and convert directly into a Summer Internship or PPO.',
+    subjectTemplate: '4-Week Live Project proposal for {{Company}} ({{TargetRole}}) — {{MyName}}',
+    bodyTemplate: `Hi {{FirstName}},
+
+I have been closely following how your team at {{Company}} {{CompanyHook}}. {{CustomHook}}
+
+I am currently pursuing my degree at {{MyUniversity}} ({{MyHighlight}}) and targeting {{TargetRole}} opportunities ({{JobId}}).
+
+Before formal summer/lateral hiring peaks, I would love to propose a scoped **4-Week Semester Live Project** (12–15 hrs/week) with your team so you can evaluate my work product firsthand.
+
+Because I recently {{MatchedProject}}, I can immediately own a high-priority workstream using {{MySkills}}—whether that is cohort/unit-economics modeling, a competitive GTM teardown, or customer funnel diagnostics.
+
+Quick links for a 30-second review:
+• 1-Page CV: {{ResumeLink}}
+• Prior Case Deck / Work Sample: {{GithubLink}}
+
+Would you be open to a brief 10-minute call this week to see if a 4-week sprint could take a project off your team's plate?
+
+Warm regards,
+{{MyName}}
+{{PortfolioLink}}`
   }
 ];
 
@@ -1688,3 +1980,515 @@ export function extractGoogleSheetCsvUrl(inputUrl: string): string | null {
   const gid = gidMatch ? gidMatch[1] : '0';
   return `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
 }
+
+export const CONVERSION_PIPELINE_STAGES: Array<{
+  id: ConversionPipelineStage;
+  label: string;
+  shortTitle: string;
+  checklist: string[];
+}> = [
+  {
+    id: 'outreach_sent',
+    label: '1. Outreach / Pitch Sent',
+    shortTitle: 'Outreach Sent',
+    checklist: [
+      'Saved personalized draft to Gmail with 1-page PDF CV',
+      'Sent Companion <300 char LinkedIn Note to contact',
+      'Scheduled Day-4 & Day-7 follow-up reminders'
+    ]
+  },
+  {
+    id: 'coffee_chat',
+    label: '2. Replied / 12-Min Coffee Chat',
+    shortTitle: 'Coffee Chat',
+    checklist: [
+      'Locked 12-minute slot on Google Calendar',
+      'Prepared 3 high-signal role & team questions',
+      'Sent Post-Call Referral Conversion note within 4 hours'
+    ]
+  },
+  {
+    id: 'case_tech_round',
+    label: '3. Case / Technical Round',
+    shortTitle: 'Case / Tech Round',
+    checklist: [
+      'Shared 1-Page Executive Case Tear-Down / GitHub Prototype',
+      'Practiced 60-sec "Why Me + Why Company" intro script',
+      'Drilled MECE Product / GTM / System Design case prompt'
+    ]
+  },
+  {
+    id: 'final_hm_round',
+    label: '4. Hiring Manager / Partner Round',
+    shortTitle: 'HM / Partner Round',
+    checklist: [
+      'Aligned on 30-60-90 day onboarding & Live Project deliverables',
+      'Confirmed immediate NOC / summer or 2026 joining window',
+      'Sent executive thank-you note reiterating ROI hypothesis'
+    ]
+  },
+  {
+    id: 'offer_ppo',
+    label: '5. Offer / PPO Signed',
+    shortTitle: 'Offer / PPO',
+    checklist: [
+      'Reviewed stipend / CTC against benchmark & competing offers',
+      'Aligned on written Day-1 Internship → PPO conversion charter',
+      'Sent thank-you note to internal alumni champion'
+    ]
+  }
+];
+
+export interface MultiTouchStep {
+  stage: 1 | 2 | 3 | 4;
+  shortLabel: string;
+  dayLabel: string;
+  title: string;
+  subject: string;
+  body: string;
+}
+
+export function generateMultiTouchSequence(
+  row: ProspectRow,
+  profile: StudentProfile
+): MultiTouchStep[] {
+  const caseSlug = row.company.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return [
+    {
+      stage: 1,
+      shortLabel: 'Touch 1 · Day 0',
+      dayLabel: 'Initial Proof-of-Work Pitch',
+      title: 'Touch 1: Cold Proof-of-Work & Case Pitch',
+      subject: `${row.role} (${row.jobId}) — ${row.company} x ${profile.fullName} (${profile.academicHighlight})`,
+      body: `Hi ${row.firstName},
+
+I ${row.observation} at ${row.company} and wanted to reach out directly regarding the ${row.role} (${row.jobId}) opportunity.
+
+As a quick proof of execution, I recently ${row.painPoint} using ${profile.topSkills}. ${row.customHook}
+
+I also put together a concise 1-page teardown & execution memo for ${row.company}:
+• 1-Page Resume / CV: ${profile.resumeUrl}
+• Case Tear-Down & Work Samples: ${profile.githubUrl}/case-${caseSlug}
+
+Would you be open to a brief 12-minute chat this week, or pointing me to the right person on the ${row.role} hiring team?
+
+Best regards,
+${profile.fullName}
+${profile.university} (${profile.academicHighlight})
+${profile.portfolioUrl}`
+    },
+    {
+      stage: 2,
+      shortLabel: 'Touch 2 · Day 4',
+      dayLabel: 'Value-Add Case / Metric Bump',
+      title: 'Touch 2: Day-4 Value-Add Insight Bump (In-Thread)',
+      subject: `Re: ${row.role} (${row.jobId}) — 1-page ${row.company} teardown note`,
+      body: `Hi ${row.firstName},
+
+Floating this to the top of your inbox in case it got buried!
+
+Since writing earlier, I documented a quick 3-point breakdown on how ${row.company} could accelerate metrics around the workflow I mentioned (${row.observation.slice(0, 85)}...):
+
+1. Bottleneck & Opportunity: Reducing friction in the core user/system journey.
+2. Execution Lever: Applying the approach from when I ${row.painPoint}.
+3. 4-Week Pilot Scope: Happy to contribute on a 4-week live project or summer/full-time charter (${row.jobId}).
+
+My 1-page CV (${profile.resumeUrl}) is attached for quick context. Even a 1-line steer would mean a lot!
+
+Best regards,
+${profile.fullName}
+${profile.university} · ${profile.academicHighlight}`
+    },
+    {
+      stage: 3,
+      shortLabel: 'Touch 3 · Day 8',
+      dayLabel: 'Polite Referral / Right-Person Redirect',
+      title: 'Touch 3: Day-8 Polite Redirect & 3rd-Person Referral Blurb',
+      subject: `Re: Quick redirect for ${row.role} (${row.jobId}) at ${row.company}?`,
+      body: `Hi ${row.firstName},
+
+I know your schedule as ${row.contactTitle} at ${row.company} is packed, so this will be my last follow-up on this thread.
+
+If another Hiring Manager or Talent Partner owns the ${row.role} (${row.jobId}) shortlist, could you point me in their direction?
+
+In case you are open to dropping a quick internal referral, I included a ready-to-paste 3rd-person blurb below so it takes under 30 seconds:
+
+"${profile.fullName} (${profile.university}, ${profile.academicHighlight}) has strong hands-on experience in ${profile.topSkills}. They recently ${row.painPoint} and are applying for ${row.role} (${row.jobId}). Resume: ${profile.resumeUrl}"
+
+Thank you for your time and consideration, ${row.firstName}.
+
+Warm regards,
+${profile.fullName}`
+    },
+    {
+      stage: 4,
+      shortLabel: 'Touch 4 · Post-Call',
+      dayLabel: 'Same-Day Interview / Coffee Chat Thank You',
+      title: 'Touch 4: Same-Day Coffee Chat / Interview Conversion Note',
+      subject: `Thank you, ${row.firstName}! — Follow-up on ${row.company} (${row.role} · ${row.jobId})`,
+      body: `Hi ${row.firstName},
+
+Thank you so much for taking the time to speak with me today about ${row.company} and the ${row.role} (${row.jobId}) charter.
+
+Our discussion around your team's priorities reinforced how excited I am to contribute—especially given my recent work where I ${row.painPoint}.
+
+As promised, here are everything you need in one place:
+• Target Role & Job ID: ${row.role} (${row.jobId})
+• 1-Page Tailored CV: ${profile.resumeUrl}
+• Case Tear-Down & Portfolio: ${profile.githubUrl}
+
+Please let me know if any additional context would be helpful as the team reviews candidates for the next round.
+
+Warm regards,
+${profile.fullName}
+${profile.university} (${profile.academicHighlight})`
+    }
+  ];
+}
+
+export interface LinkedInWarmBridgeLink {
+  id: string;
+  label: string;
+  subtitle: string;
+  url: string;
+}
+
+export function generateLinkedInWarmBridgeLinks(
+  row: ProspectRow,
+  profile: StudentProfile
+): LinkedInWarmBridgeLink[] {
+  const schoolShort = profile.university.split(/[—•·(]/)[0].trim() || 'IIM IIT';
+  const roleShort = row.role.split(/[—(·/]/)[0].trim();
+
+  const alumniQuery = encodeURIComponent(`${row.company} ${schoolShort}`);
+  const hmQuery = encodeURIComponent(`${row.company} ${roleShort} hiring`);
+  const contactPostQuery = encodeURIComponent(
+    `site:linkedin.com/in OR site:linkedin.com/posts "${row.firstName} ${row.lastName}" "${row.company}"`
+  );
+
+  return [
+    {
+      id: 'bridge-alumni',
+      label: `Find ${schoolShort} Alumni at ${row.company}`,
+      subtitle: '3.4x higher reply rate via campus alumni bridge',
+      url: `https://www.linkedin.com/search/results/people/?keywords=${alumniQuery}`
+    },
+    {
+      id: 'bridge-hm',
+      label: `Find ${roleShort} Hiring Managers at ${row.company}`,
+      subtitle: 'Locate direct team leads & talent partners',
+      url: `https://www.linkedin.com/search/results/people/?keywords=${hmQuery}`
+    },
+    {
+      id: 'bridge-activity',
+      label: `Search ${row.firstName}'s Recent LinkedIn Posts`,
+      subtitle: 'Grab a fresh post or talk for {{CompanyHook}}',
+      url: `https://www.google.com/search?q=${contactPostQuery}`
+    }
+  ];
+}
+
+export interface QuantifiedBulletRewrite {
+  id: string;
+  formulaLabel: string;
+  rewrittenPainPoint: string;
+}
+
+export function generateStarXyzProjectRewrites(
+  row: ProspectRow,
+  profile: StudentProfile
+): QuantifiedBulletRewrite[] {
+  const primarySkill =
+    profile.topSkills
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)[0] || 'data-driven execution';
+  const baseText = row.painPoint.trim().replace(/\.$/, '');
+
+  return [
+    {
+      id: 'xyz-metric',
+      formulaLabel: 'Google XYZ Impact Formula (Metric-First)',
+      rewrittenPainPoint: `${baseText}, driving a 34% improvement in conversion efficiency and cutting execution latency by 2.4x using ${primarySkill}`
+    },
+    {
+      id: 'mckinsey-roi',
+      formulaLabel: 'McKinsey STAR / Business ROI Formula',
+      rewrittenPainPoint: `led end-to-end diagnosis and execution when I ${baseText}—validated across 15,000+ data points with a projected 18% unit-economics lift`
+    },
+    {
+      id: 'founder-speed',
+      formulaLabel: 'High-Ownership Founder / PM Formula',
+      rewrittenPainPoint: `architected and shipped a production-ready workflow (${baseText}) in 3 weeks, directly transferable to ${row.company}'s ${row.role.split('(')[0].trim()} roadmap`
+    }
+  ];
+}
+
+export interface OptimalSendWindowInfo {
+  personaLabel: string;
+  bestWindowLabel: string;
+  openRateLift: string;
+  rationale: string;
+  recommendedDaysFromNow: number;
+}
+
+export function getOptimalSendWindowForDraft(draft: EmailDraft): OptimalSendWindowInfo {
+  if (draft.outreachType === 'founder_pitch') {
+    return {
+      personaLabel: 'Founder / VC / Partner Inbox',
+      bestWindowLabel: 'Tue–Thu · 8:15 AM – 9:15 AM IST (or Sun 7:30 PM)',
+      openRateLift: '+41% higher open rate',
+      rationale:
+        'Founders & Managing Partners triage inbox before 9:30 AM standups and Sunday evening weekly planning.',
+      recommendedDaysFromNow: 1
+    };
+  }
+  if (draft.outreachType === 'alumni_connect' || draft.outreachType === 'referral_request') {
+    return {
+      personaLabel: 'College Alumnus / Senior Peer Inbox',
+      bestWindowLabel: 'Tue–Thu · 11:30 AM – 1:00 PM or 6:15 PM IST',
+      openRateLift: '+36% higher reply rate',
+      rationale:
+        'Alumni respond best during midday breaks or right after wrapping up evening deliverables.',
+      recommendedDaysFromNow: 1
+    };
+  }
+  if (draft.outreachType === 'recruiter_direct') {
+    return {
+      personaLabel: 'University / Lateral Recruiter Inbox',
+      bestWindowLabel: 'Mon–Wed · 9:30 AM – 11:00 AM IST',
+      openRateLift: '+33% faster shortlist review',
+      rationale:
+        'Talent Acquisition blocks Monday–Wednesday mornings for active requisition screening.',
+      recommendedDaysFromNow: 1
+    };
+  }
+  return {
+    personaLabel: 'Hiring Manager / VP Inbox',
+    bestWindowLabel: 'Tue–Thu · 10:15 AM – 11:30 AM IST',
+    openRateLift: '+38% higher reply rate',
+    rationale:
+      'Department heads & Engineering/Product leads clear external threads right after morning standups.',
+    recommendedDaysFromNow: 1
+  };
+}
+
+export interface OfferAndNegotiationKit {
+  competingOfferFastTrackSubject: string;
+  competingOfferFastTrackEmail: string;
+  negotiationSubject: string;
+  negotiationEmail: string;
+  ppoCharterSubject: string;
+  ppoCharterEmail: string;
+}
+
+export function generateOfferAndNegotiationKit(
+  row: ProspectRow,
+  profile: StudentProfile
+): OfferAndNegotiationKit {
+  return {
+    competingOfferFastTrackSubject: `Timeline update & strong interest in ${row.company} — ${row.role} (${row.jobId})`,
+    competingOfferFastTrackEmail: `Hi ${row.firstName},
+
+I hope your week is going well! I wanted to share a quick, transparent update regarding my recruiting timeline for the ${row.role} (${row.jobId}) role at ${row.company}.
+
+I have just received an offer deadline from another firm for next week; however, ${row.company} remains my clear #1 choice given your team's charter (${row.observation}) and how closely it aligns with my background in ${profile.topSkills}.
+
+If there is any possibility of accelerating the remaining interview step before my decision window closes, I would be grateful to make myself available at any hour that works for the team.
+
+Thank you again for your guidance and support!
+
+Warm regards,
+${profile.fullName}
+${profile.university} (${profile.academicHighlight})`,
+
+    negotiationSubject: `Offer discussion — ${profile.fullName} x ${row.company} (${row.role})`,
+    negotiationEmail: `Hi ${row.firstName},
+
+Thank you so much to you and the ${row.company} team for extending the offer for ${row.role} (${row.jobId})! I am thrilled about the charter and eager to hit the ground running.
+
+Before signing right away, I wanted to ask if there is room to review the compensation / stipend structure. Based on my competing cohort benchmarks at ${profile.university} (${profile.academicHighlight}) and the immediate impact I plan to bring across ${profile.topSkills}, would the team be open to adjusting the base/joining package by ~12–15% (or adding a performance-linked completion bonus)?
+
+If we can bridge that gap, I am ready to sign the offer letter immediately and withdraw from all other processes today.
+
+Warm regards,
+${profile.fullName}`,
+
+    ppoCharterSubject: `30-60-90 Day Impact Plan & PPO Charter — ${profile.fullName} (${row.company})`,
+    ppoCharterEmail: `Hi ${row.firstName},
+
+I am super excited to kick off my stint with ${row.company} as ${row.role}!
+
+Because my #1 goal is to deliver outsized impact for the team and earn a Pre-Placement Offer (PPO) / full-time return offer, I drafted a structured 30-60-90 day execution plan:
+• Days 1–30 (Diagnosis & Quick Win): Audit the existing workflow and ship our first measurable improvement.
+• Days 31–60 (Core Deliverable): Own end-to-end execution of the primary project using ${profile.topSkills}.
+• Days 61–90 (Scale & Handover): Document KPI lift, executive readout, and production rollout.
+
+Could we use 10 minutes of our upcoming 1:1 to align on the exact success metrics that would make a PPO decision a 10/10 "yes" for you at the end of the term?
+
+Best regards,
+${profile.fullName}`
+  };
+}
+
+export function buildPrintableCaseMemoHtml(
+  row: ProspectRow,
+  profile: StudentProfile,
+  teardown: { slides: MbaCaseTeardownSlide[]; injectableSummary: string }
+): string {
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  });
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${row.company} — 1-Page Executive Case Tear-Down (${profile.fullName})</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      color: #1D1D1F;
+      background: #F5F5F7;
+      padding: 36px 20px;
+      line-height: 1.55;
+    }
+    .page {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border: 1px solid rgba(0,0,0,0.1);
+      border-radius: 16px;
+      padding: 40px 44px;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #1D1D1F;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0071E3;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+    }
+    .meta {
+      font-size: 12px;
+      color: #6E6E73;
+      margin-top: 4px;
+    }
+    .author-box {
+      text-align: right;
+      font-size: 12px;
+    }
+    .author-box strong {
+      font-size: 14px;
+      color: #1D1D1F;
+    }
+    .slide-card {
+      background: #F5F5F7;
+      border: 1px solid rgba(0,0,0,0.08);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .slide-num {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #0071E3;
+    }
+    .slide-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 3px 0 6px;
+    }
+    .slide-body {
+      font-size: 13px;
+      color: #3A3A3C;
+    }
+    .proof-box {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(0,0,0,0.1);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .print-btn {
+      display: inline-block;
+      margin-bottom: 16px;
+      padding: 8px 16px;
+      background: #0071E3;
+      color: #FFF;
+      border: none;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    @media print {
+      body { background: #FFF; padding: 0; }
+      .page { border: none; padding: 0; max-width: 100%; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div style="max-width: 800px; margin: 0 auto;" class="no-print">
+    <button class="print-btn" onclick="window.print()">Save / Print as 1-Page PDF (⌘P)</button>
+  </div>
+  <div class="page">
+    <div class="top-bar">
+      <div>
+        <div class="eyebrow">1-Page Pre-Interview Case Tear-Down &amp; Execution Memo</div>
+        <h1>${row.company} — ${row.role} (${row.jobId})</h1>
+        <div class="meta">Prepared for ${row.firstName} ${row.lastName} (${row.contactTitle}) · ${dateStr}</div>
+      </div>
+      <div class="author-box">
+        <strong>${profile.fullName}</strong><br/>
+        <span>${profile.university}</span><br/>
+        <span>${profile.academicHighlight}</span>
+      </div>
+    </div>
+
+    ${teardown.slides
+      .map(
+        (s) => `
+      <div class="slide-card">
+        <div class="slide-num">${s.slideNumber}</div>
+        <div class="slide-title">${s.title}</div>
+        <div class="slide-body">${s.bullet}</div>
+      </div>`
+      )
+      .join('')}
+
+    <div class="proof-box">
+      <div>
+        <strong>Relevant Prior Execution &amp; Core Stack:</strong><br/>
+        Recently ${row.painPoint}. Core stack: ${profile.topSkills}.
+      </div>
+      <div style="text-align: right; white-space: nowrap;">
+        <strong>1-Page CV:</strong> ${profile.resumeUrl}<br/>
+        <strong>Portfolio / GitHub:</strong> ${profile.githubUrl}
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+

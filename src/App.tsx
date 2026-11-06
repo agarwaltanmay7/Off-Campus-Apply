@@ -73,8 +73,20 @@ import {
   generateMbaCaseTeardownOutline,
   generateCoffeeChatPrepKit,
   generateExecutiveSubjectVariants,
+  generateMbaInterviewAndLiveProjectKit,
   analyzeResumeHealthAgainstRole,
-  ResumeHealthTip
+  ResumeHealthTip,
+  extractProfileDetailsFromResumeText,
+  generateUpcomingCoffeeChatSlots,
+  buildGoogleCalendarReminderUrl,
+  ConversionPipelineStage,
+  CONVERSION_PIPELINE_STAGES,
+  generateMultiTouchSequence,
+  generateLinkedInWarmBridgeLinks,
+  generateStarXyzProjectRewrites,
+  getOptimalSendWindowForDraft,
+  generateOfferAndNegotiationKit,
+  buildPrintableCaseMemoHtml
 } from './data/seedData';
 import {
   initAuth,
@@ -122,23 +134,10 @@ function getCompanyMonogram(company: string): string {
   return company.slice(0, 2).toUpperCase() || 'CO';
 }
 
-function getCompanyColorClasses(company: string, isSelected: boolean): string {
-  const palettes = [
-    'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25',
-    'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25',
-    'bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow-sm shadow-rose-500/25',
-    'bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-sm shadow-cyan-500/25',
-    'bg-gradient-to-br from-fuchsia-500 to-pink-600 text-white shadow-sm shadow-fuchsia-500/25',
-    'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm shadow-amber-500/25'
-  ];
-  let hash = 0;
-  for (let i = 0; i < company.length; i++) {
-    hash = company.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const base = palettes[Math.abs(hash) % palettes.length];
+function getCompanyColorClasses(_company: string, isSelected: boolean): string {
   return isSelected
-    ? `${base} ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-[#1C1C1E] scale-105`
-    : base;
+    ? 'bg-[#0071E3] dark:bg-[#0A84FF] text-white border-transparent shadow-xs'
+    : 'bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-[#F5F5F7] border-black/[0.06] dark:border-white/[0.08]';
 }
 
 function getRecommendedTemplateIdForRow(
@@ -253,22 +252,51 @@ export default function App() {
   const [followUpModeEnabled, setFollowUpModeEnabled] = useState<boolean>(false);
   const [gmailAuthError, setGmailAuthError] = useState<string | null>(null);
 
+  const STORAGE_KEY = 'offcampus_studio_state_v1';
+
+  const loadPersistedWorkspace = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+
+  const persisted = useMemo(() => loadPersistedWorkspace(), []);
+
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('drafts');
-  const [studentProfile, setStudentProfile] = useState<StudentProfile>(DEFAULT_STUDENT_PROFILE);
-  const [activeTrackId, setActiveTrackId] = useState<string>(STUDENT_ROLE_TRACKS[0].id);
+  const [studentProfile, setStudentProfile] = useState<StudentProfile>(
+    () => persisted?.studentProfile || DEFAULT_STUDENT_PROFILE
+  );
+  const [activeTrackId, setActiveTrackId] = useState<string>(
+    () => persisted?.activeTrackId || STUDENT_ROLE_TRACKS[0].id
+  );
   const [showProfileDrawer, setShowProfileDrawer] = useState<boolean>(false);
   const [showPlaybookModal, setShowPlaybookModal] = useState<boolean>(false);
   const [showEmailPatternHelper, setShowEmailPatternHelper] = useState<boolean>(false);
   const [showLinkedInCompanion, setShowLinkedInCompanion] = useState<boolean>(false);
   const [showMbaStudioDrawer, setShowMbaStudioDrawer] = useState<boolean>(false);
-  const [mbaStudioTab, setMbaStudioTab] = useState<'case_teardown' | 'coffee_chat'>('case_teardown');
+  const [mbaStudioTab, setMbaStudioTab] = useState<
+    'case_teardown' | 'coffee_chat' | 'case_interview' | 'live_project_ppo' | 'offer_negotiation'
+  >('case_teardown');
   const [showResumeHealthDrawer, setShowResumeHealthDrawer] = useState<boolean>(true);
+  const [showJdMatcherInput, setShowJdMatcherInput] = useState<boolean>(false);
+  const [showStarBulletRewriter, setShowStarBulletRewriter] = useState<boolean>(false);
+  const [trackerViewMode, setTrackerViewMode] = useState<'pipeline' | 'table'>('pipeline');
   const [showSubjectVariants, setShowSubjectVariants] = useState<boolean>(false);
   const [celebrationBadge, setCelebrationBadge] = useState<string | null>(null);
 
-  const [prospects, setProspects] = useState<ProspectRow[]>(INITIAL_PROSPECTS);
-  const [activePackId, setActivePackId] = useState<string>(OFF_CAMPUS_PRESET_PACKS[0].id);
-  const [templates, setTemplates] = useState<EmailTemplate[]>(INITIAL_TEMPLATES);
+  const [prospects, setProspects] = useState<ProspectRow[]>(
+    () => (Array.isArray(persisted?.prospects) && persisted.prospects.length > 0 ? persisted.prospects : INITIAL_PROSPECTS)
+  );
+  const [activePackId, setActivePackId] = useState<string>(
+    () => persisted?.activePackId || OFF_CAMPUS_PRESET_PACKS[0].id
+  );
+  const [templates, setTemplates] = useState<EmailTemplate[]>(
+    () => (Array.isArray(persisted?.templates) && persisted.templates.length > 0 ? persisted.templates : INITIAL_TEMPLATES)
+  );
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(INITIAL_TEMPLATES[0].id);
 
   // Sheet import states
@@ -291,7 +319,36 @@ export default function App() {
   const [previewProspectId, setPreviewProspectId] = useState<string>(INITIAL_PROSPECTS[0].id);
 
   // Build initial drafts from seed prospects matching each row's outreach type template
+  const buildDefaultSeedDrafts = useCallback(
+    (rows: ProspectRow[], tpls: EmailTemplate[], profile: StudentProfile): EmailDraft[] =>
+      rows.map((row, idx) => {
+        const tplId = getRecommendedTemplateIdForRow(row, tpls, tpls[0].id);
+        const tpl = tpls.find((t) => t.id === tplId) || tpls[0];
+        return {
+          id: `draft-${row.id}`,
+          prospectId: row.id,
+          toEmail: row.email,
+          recipientName: `${row.firstName} ${row.lastName}`.trim(),
+          company: row.company,
+          contactTitle: row.contactTitle,
+          role: row.role,
+          jobId: row.jobId,
+          outreachType: row.outreachType,
+          subject: interpolateTemplate(tpl.subjectTemplate, row, profile),
+          body: interpolateTemplate(tpl.bodyTemplate, row, profile),
+          status: idx === 0 ? 'approved' : 'needs_review',
+          templateId: tpl.id,
+          updatedAt: '00:40',
+          hasManualEdits: false
+        };
+      }),
+    []
+  );
+
   const [drafts, setDrafts] = useState<EmailDraft[]>(() => {
+    if (Array.isArray(persisted?.drafts) && persisted.drafts.length > 0) {
+      return persisted.drafts;
+    }
     return INITIAL_PROSPECTS.map((row, idx) => {
       const tplId = getRecommendedTemplateIdForRow(
         row,
@@ -321,8 +378,15 @@ export default function App() {
   });
 
   const [selectedDraftId, setSelectedDraftId] = useState<string>(
-    () => `draft-${INITIAL_PROSPECTS[0].id}`
+    () => (Array.isArray(persisted?.drafts) && persisted.drafts[0]?.id) || `draft-${INITIAL_PROSPECTS[0].id}`
   );
+  const [selectedQueueIds, setSelectedQueueIds] = useState<string[]>([]);
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    label: string;
+    drafts: EmailDraft[];
+    prospects: ProspectRow[];
+    studentProfile: StudentProfile;
+  } | null>(null);
   const [draftFilter, setDraftFilter] = useState<DraftQueueFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | OutreachCategory>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -341,15 +405,54 @@ export default function App() {
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
   const [commandQuery, setCommandQuery] = useState<string>('');
   const [senderIdentity, setSenderIdentity] = useState<string>(
-    `${DEFAULT_STUDENT_PROFILE.fullName} <${DEFAULT_STUDENT_PROFILE.email}>`
+    `${(persisted?.studentProfile || DEFAULT_STUDENT_PROFILE).fullName} <${(persisted?.studentProfile || DEFAULT_STUDENT_PROFILE).email}>`
   );
+
+  // Auto-save workspace state to localStorage
+  useEffect(() => {
+    try {
+      const payload = {
+        studentProfile,
+        activeTrackId,
+        activePackId,
+        prospects,
+        templates,
+        drafts
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore quota or private mode errors
+    }
+  }, [studentProfile, activeTrackId, activePackId, prospects, templates, drafts]);
 
   const showToast = useCallback((msg: string) => {
     setToastBanner(msg);
     setTimeout(() => {
       setToastBanner((prev) => (prev === msg ? null : prev));
-    }, 3400);
+    }, 4200);
   }, []);
+
+  const captureUndoSnapshot = useCallback(
+    (label: string) => {
+      setUndoSnapshot({
+        label,
+        drafts: [...drafts],
+        prospects: [...prospects],
+        studentProfile: { ...studentProfile }
+      });
+    },
+    [drafts, prospects, studentProfile]
+  );
+
+  const handleTriggerUndo = useCallback(() => {
+    if (!undoSnapshot) return;
+    setDrafts(undoSnapshot.drafts);
+    setProspects(undoSnapshot.prospects);
+    setStudentProfile(undoSnapshot.studentProfile);
+    const restoredLabel = undoSnapshot.label;
+    setUndoSnapshot(null);
+    showToast(`Undid: ${restoredLabel}`);
+  }, [undoSnapshot, showToast]);
 
   const triggerCelebration = useCallback((label: string) => {
     setCelebrationBadge(label);
@@ -466,6 +569,42 @@ export default function App() {
     if (!selectedDraftProspect) return [];
     return generateExecutiveSubjectVariants(selectedDraftProspect, studentProfile);
   }, [selectedDraftProspect, studentProfile]);
+
+  const mbaInterviewKitForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return null;
+    return generateMbaInterviewAndLiveProjectKit(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const multiTouchSequenceForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return [];
+    return generateMultiTouchSequence(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const warmBridgeLinksForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return [];
+    return generateLinkedInWarmBridgeLinks(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const starXyzRewritesForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return [];
+    return generateStarXyzProjectRewrites(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const optimalSendWindowForSelected = useMemo(() => {
+    if (!selectedDraft) return null;
+    return getOptimalSendWindowForDraft(selectedDraft);
+  }, [selectedDraft]);
+
+  const offerKitForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return null;
+    return generateOfferAndNegotiationKit(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const getEffectivePipelineStage = useCallback((d: EmailDraft): ConversionPipelineStage => {
+    if (d.pipelineStage) return d.pipelineStage;
+    if (d.status === 'replied') return 'coffee_chat';
+    return 'outreach_sent';
+  }, []);
 
   const handleExportTrackerCsv = useCallback(() => {
     const headers = [
@@ -616,7 +755,7 @@ export default function App() {
   const handleUpdateDraftField = useCallback(
     (
       draftId: string,
-      field: 'toEmail' | 'subject' | 'body' | 'status',
+      field: 'toEmail' | 'subject' | 'body' | 'status' | 'customJobDescription' | 'interviewNotes',
       value: string
     ) => {
       const timestamp = getCurrentTimestamp();
@@ -636,6 +775,220 @@ export default function App() {
     },
     []
   );
+
+  // Switch between Touch 1 (Day 0), Touch 2 (Day 4), Touch 3 (Day 8), and Touch 4 (Post-Call Thank You)
+  const handleSelectTouchStage = (stage: 1 | 2 | 3 | 4) => {
+    if (!selectedDraft || multiTouchSequenceForSelected.length === 0) return;
+    const step = multiTouchSequenceForSelected.find((s) => s.stage === stage);
+    if (!step) return;
+    captureUndoSnapshot(`Switch ${selectedDraft.company} to ${step.shortLabel}`);
+    const timestamp = getCurrentTimestamp();
+    setDrafts((prev) =>
+      prev.map((d) =>
+        d.id === selectedDraft.id
+          ? {
+              ...d,
+              activeTouchStage: stage,
+              subject: step.subject,
+              body: step.body,
+              hasManualEdits: true,
+              updatedAt: timestamp
+            }
+          : d
+      )
+    );
+    triggerCelebration(`+25 XP · Loaded ${step.shortLabel} for ${selectedDraft.company}`);
+    showToast(`Loaded "${step.title}" for ${selectedDraft.company}`);
+  };
+
+  // Download printable 1-Page Executive Case Tear-Down Memo (.HTML / Print-ready PDF)
+  const handleDownloadExecutiveMemo = () => {
+    if (!selectedDraftProspect || !mbaCaseTeardownForSelected) return;
+    const htmlContent = buildPrintableCaseMemoHtml(
+      selectedDraftProspect,
+      studentProfile,
+      mbaCaseTeardownForSelected
+    );
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const safeCompany = selectedDraftProspect.company.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    link.download = `Case_Teardown_Memo_${safeCompany || 'company'}.html`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    triggerCelebration(`+50 XP · Exported 1-Page Executive Case Memo for ${selectedDraftProspect.company}!`);
+    showToast(
+      `Downloaded 1-Page Case Tear-Down Memo for ${selectedDraftProspect.company} (open & press ⌘P to save as PDF)`
+    );
+  };
+
+  // Apply STAR / Google XYZ Quantified Project Rewrite to sheet row & current draft
+  const handleApplyQuantifiedBullet = (rewrittenPainPoint: string, formulaLabel: string) => {
+    if (!selectedDraft || !selectedDraftProspect) return;
+    captureUndoSnapshot(`Quantify project bullet (${formulaLabel})`);
+    const oldPainPoint = selectedDraftProspect.painPoint;
+    handleUpdateProspectCell(selectedDraftProspect.id, 'painPoint', rewrittenPainPoint, false);
+    const nextBody =
+      oldPainPoint && selectedDraft.body.includes(oldPainPoint)
+        ? selectedDraft.body.replace(oldPainPoint, rewrittenPainPoint)
+        : `${selectedDraft.body.trim()}\n\nQuantified Execution Highlight: I ${rewrittenPainPoint}.`;
+    handleUpdateDraftField(selectedDraft.id, 'body', nextBody);
+    setShowStarBulletRewriter(false);
+    triggerCelebration(`+35 XP · Applied ${formulaLabel}!`);
+    showToast(`Updated {{MatchedProject}} & pitch with ${formulaLabel}`);
+  };
+
+  // Move a company across the 5-Stage Interview & Offer Conversion Pipeline
+  const handleUpdatePipelineStage = (draftId: string, nextStage: ConversionPipelineStage) => {
+    const timestamp = getCurrentTimestamp();
+    setDrafts((prev) =>
+      prev.map((d) => {
+        if (d.id !== draftId) return d;
+        const nextStatus: DraftStatus =
+          nextStage === 'outreach_sent'
+            ? d.status === 'replied'
+              ? 'approved'
+              : d.status
+            : 'replied';
+        return {
+          ...d,
+          pipelineStage: nextStage,
+          status: nextStatus,
+          repliedAt: nextStatus === 'replied' ? d.repliedAt || 'Active Stage' : d.repliedAt,
+          updatedAt: timestamp
+        };
+      })
+    );
+    const stageInfo = CONVERSION_PIPELINE_STAGES.find((s) => s.id === nextStage);
+    if (nextStage === 'offer_ppo') {
+      triggerCelebration('🎉 +250 XP · OFFER / PPO STAGE REACHED!');
+    } else {
+      triggerCelebration(`+40 XP · Moved to ${stageInfo?.shortTitle || nextStage}`);
+    }
+    showToast(`Moved application to "${stageInfo?.label || nextStage}"`);
+  };
+
+  // Upload 1-page PDF or TXT resume into StudentProfile for true multipart/mixed Gmail attachment + skill extraction
+  const handleResumeFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const sizeKb = Math.max(1, Math.round(file.size / 1024));
+
+    // Read base64 for Gmail API attachment
+    const base64Reader = new FileReader();
+    base64Reader.onload = (ev) => {
+      const dataUrl = String(ev.target?.result || '');
+      const base64Part = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      setStudentProfile((prev) => ({
+        ...prev,
+        resumePdfName: file.name,
+        resumePdfBase64: base64Part,
+        resumePdfSizeKb: sizeKb
+      }));
+    };
+    base64Reader.readAsDataURL(file);
+
+    // Also attempt text scan to auto-extract skills / CGPA
+    const textReader = new FileReader();
+    textReader.onload = (ev) => {
+      const rawText = String(ev.target?.result || '');
+      const { extractedSkills, extractedHighlight } = extractProfileDetailsFromResumeText(rawText);
+      if (extractedSkills.length > 0 || extractedHighlight) {
+        setStudentProfile((prev) => {
+          const currentSkills = prev.topSkills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const mergedSkills = Array.from(new Set([...currentSkills, ...extractedSkills])).join(', ');
+          return {
+            ...prev,
+            topSkills: mergedSkills || prev.topSkills,
+            academicHighlight: extractedHighlight || prev.academicHighlight
+          };
+        });
+        triggerCelebration(`+45 XP · Attached ${file.name} & Extracted ${extractedSkills.length} Skills!`);
+        showToast(
+          `Attached "${file.name}" (${sizeKb} KB) for Gmail Drafts${
+            extractedSkills.length > 0 ? ` & extracted: ${extractedSkills.slice(0, 4).join(', ')}` : ''
+          }`
+        );
+      } else {
+        triggerCelebration(`+35 XP · Resume PDF Attached (${file.name})`);
+        showToast(`Attached "${file.name}" (${sizeKb} KB) — will auto-attach to saved Gmail drafts!`);
+      }
+    };
+    textReader.readAsText(file);
+  };
+
+  // Export & Restore full workspace JSON backup or Reset to Demo Data
+  const handleExportWorkspaceJson = () => {
+    const backup = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      studentProfile,
+      activeTrackId,
+      activePackId,
+      prospects,
+      templates,
+      drafts
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: 'application/json;charset=utf-8;'
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `OffCampus_Studio_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('Downloaded full workspace JSON backup');
+  };
+
+  const handleImportWorkspaceJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.target?.result || '{}'));
+        if (parsed.studentProfile) setStudentProfile(parsed.studentProfile);
+        if (Array.isArray(parsed.prospects)) setProspects(parsed.prospects);
+        if (Array.isArray(parsed.templates)) setTemplates(parsed.templates);
+        if (Array.isArray(parsed.drafts)) {
+          setDrafts(parsed.drafts);
+          if (parsed.drafts[0]?.id) setSelectedDraftId(parsed.drafts[0].id);
+        }
+        showToast(`Restored workspace backup from ${file.name}`);
+      } catch {
+        showToast('Invalid backup JSON file');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleResetWorkspaceToDemo = () => {
+    captureUndoSnapshot('Reset to Demo Data');
+    localStorage.removeItem(STORAGE_KEY);
+    setStudentProfile(DEFAULT_STUDENT_PROFILE);
+    setActiveTrackId(STUDENT_ROLE_TRACKS[0].id);
+    setActivePackId(OFF_CAMPUS_PRESET_PACKS[0].id);
+    setProspects(INITIAL_PROSPECTS);
+    setTemplates(INITIAL_TEMPLATES);
+    const freshDrafts = buildDefaultSeedDrafts(
+      INITIAL_PROSPECTS,
+      INITIAL_TEMPLATES,
+      DEFAULT_STUDENT_PROFILE
+    );
+    setDrafts(freshDrafts);
+    setSelectedDraftId(freshDrafts[0].id);
+    setSelectedQueueIds([]);
+    showToast('Reset workspace to fresh default demo cohort');
+  };
 
   // Schedule or clear a 7-day follow-up task for any draft
   const handleToggleFollowUpTask = useCallback(
@@ -1056,7 +1409,10 @@ export default function App() {
         recipientName: draft.recipientName,
         subject: draft.subject,
         body: draft.body,
-        existingGmailDraftId: draft.gmailDraftId
+        existingGmailDraftId: draft.gmailDraftId,
+        threadId: draft.replyThreadId || draft.gmailThreadId,
+        attachmentPdfName: studentProfile.resumePdfName,
+        attachmentPdfBase64: studentProfile.resumePdfBase64
       });
 
       const timestamp = getCurrentTimestamp();
@@ -1067,6 +1423,7 @@ export default function App() {
                 ...d,
                 status: 'approved',
                 gmailDraftId: result.gmailDraftId,
+                gmailThreadId: result.threadId || d.gmailThreadId,
                 lastSavedToGmailAt: timestamp,
                 updatedAt: timestamp
               }
@@ -1074,7 +1431,11 @@ export default function App() {
         )
       );
       setConfirmModal(null);
-      showToast(`Saved ${draft.company} pitch (${draft.recipientName}) to your Gmail Drafts!`);
+      showToast(
+        `Saved ${draft.company} pitch (${draft.recipientName}) to Gmail Drafts${
+          studentProfile.resumePdfName ? ` with ${studentProfile.resumePdfName} attached!` : '!'
+        }`
+      );
     } catch (err: any) {
       if (err?.message === 'AUTH_REQUIRED') {
         setNeedsAuth(true);
@@ -1088,9 +1449,10 @@ export default function App() {
     }
   };
 
-  // Prompt confirmation before batch-saving all approved/reviewed drafts to Gmail Drafts
-  const requestBatchSaveToGmail = async () => {
-    const eligibleDrafts = drafts.filter((d) => {
+  // Prompt confirmation before batch-saving all approved/reviewed (or selected) drafts to Gmail Drafts
+  const requestBatchSaveToGmail = async (customSubset?: EmailDraft[]) => {
+    const sourceList = customSubset && customSubset.length > 0 ? customSubset : drafts;
+    const eligibleDrafts = sourceList.filter((d) => {
       const check = analyzeDeliverability(
         d,
         prospects.find((p) => p.id === d.prospectId),
@@ -1114,7 +1476,11 @@ export default function App() {
       title: `Save ${eligibleDrafts.length} personalized drafts to your Gmail Drafts folder?`,
       description: `This will create or update ${eligibleDrafts.length} email drafts directly in your Gmail account (${eligibleDrafts
         .map((d) => d.company)
-        .join(', ')}) so you can open Gmail on desktop or mobile, attach your PDF resume, and send them.`,
+        .join(', ')})${
+        studentProfile.resumePdfName
+          ? ` with "${studentProfile.resumePdfName}" attached automatically via MIME`
+          : ''
+      }.`,
       batchDrafts: eligibleDrafts
     });
   };
@@ -1125,7 +1491,10 @@ export default function App() {
     setGmailAuthError(null);
     let savedCount = 0;
     const timestamp = getCurrentTimestamp();
-    const updatedMap = new Map<string, { gmailDraftId: string; savedAt: string }>();
+    const updatedMap = new Map<
+      string,
+      { gmailDraftId: string; threadId?: string; savedAt: string }
+    >();
 
     try {
       for (const draft of batchToSave) {
@@ -1134,10 +1503,14 @@ export default function App() {
           recipientName: draft.recipientName,
           subject: draft.subject,
           body: draft.body,
-          existingGmailDraftId: draft.gmailDraftId
+          existingGmailDraftId: draft.gmailDraftId,
+          threadId: draft.replyThreadId || draft.gmailThreadId,
+          attachmentPdfName: studentProfile.resumePdfName,
+          attachmentPdfBase64: studentProfile.resumePdfBase64
         });
         updatedMap.set(draft.id, {
           gmailDraftId: res.gmailDraftId,
+          threadId: res.threadId,
           savedAt: timestamp
         });
         savedCount++;
@@ -1151,12 +1524,14 @@ export default function App() {
             ...d,
             status: d.status === 'needs_review' ? 'approved' : d.status,
             gmailDraftId: savedInfo.gmailDraftId,
+            gmailThreadId: savedInfo.threadId || d.gmailThreadId,
             lastSavedToGmailAt: savedInfo.savedAt,
             updatedAt: savedInfo.savedAt
           };
         })
       );
       setConfirmModal(null);
+      setSelectedQueueIds([]);
       showToast(`Saved ${savedCount} drafts directly to your Gmail Drafts folder!`);
     } catch (err: any) {
       if (err?.message === 'AUTH_REQUIRED') {
@@ -1180,6 +1555,7 @@ export default function App() {
     const row = prospects.find((p) => p.id === draft.prospectId);
     const tpl = templates.find((t) => t.id === templateId);
     if (!row || !tpl) return;
+    captureUndoSnapshot(`Switch ${draft.company} template`);
     const timestamp = getCurrentTimestamp();
     setDrafts((prev) =>
       prev.map((d) =>
@@ -1485,6 +1861,7 @@ export default function App() {
   };
 
   const handleDeleteRowConfirmed = (rowId: string) => {
+    captureUndoSnapshot('Delete target row');
     const next = prospects.filter((r) => r.id !== rowId);
     setProspects(next);
     setDrafts((prev) => prev.filter((d) => d.prospectId !== rowId));
@@ -1495,6 +1872,7 @@ export default function App() {
   const handleResetSingleDraft = (draft: EmailDraft) => {
     const row = prospects.find((p) => p.id === draft.prospectId);
     if (!row) return;
+    captureUndoSnapshot(`Reset ${draft.company} draft`);
     const timestamp = getCurrentTimestamp();
     const tpl = templates.find((t) => t.id === draft.templateId) || activeTemplate;
     setDrafts((prev) =>
@@ -1536,7 +1914,7 @@ export default function App() {
 
   // Inject quick student snippets into current draft body
   const handleInsertDraftSnippet = (
-    snippetType: 'resume' | 'github' | 'blurb' | 'noc' | 'coffee_chat' | 'case_deck'
+    snippetType: 'resume' | 'github' | 'blurb' | 'noc' | 'coffee_chat' | 'case_deck' | 'slots'
   ) => {
     if (!selectedDraft) return;
     let snippet = '';
@@ -1548,6 +1926,8 @@ export default function App() {
       snippet = `\nTailored Case Tear-Down & Strategic Memo (${selectedDraft.company}): ${studentProfile.githubUrl}/case-study-${selectedDraft.company.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     } else if (snippetType === 'coffee_chat') {
       snippet = `\nWould you be open to a quick 12-minute virtual coffee chat this Thursday or Friday afternoon? I have 3 specific questions prepared about your team's priorities at ${selectedDraft.company} and would love your candid advice.`;
+    } else if (snippetType === 'slots') {
+      snippet = `\n${generateUpcomingCoffeeChatSlots()}`;
     } else if (snippetType === 'blurb') {
       snippet = `\n3rd-person referral blurb (ready to paste into internal portal):\n"${studentProfile.fullName} (${studentProfile.university}, ${studentProfile.academicHighlight}) has strong experience in ${studentProfile.topSkills}. They recently ${selectedDraftProspect?.painPoint || 'delivered high-impact product and engineering projects'} and are applying for ${selectedDraft.role} (${selectedDraft.jobId})."`;
     } else if (snippetType === 'noc') {
@@ -1813,16 +2193,16 @@ export default function App() {
   })();
 
   const navItems: Array<{ id: WorkspaceTab; label: string }> = [
-    { id: 'sheet', label: `01. Target Sheet (${prospects.length})` },
-    { id: 'template', label: `02. Pitch Templates (${templates.length})` },
-    { id: 'drafts', label: `03. Review & Save to Gmail (${counts.reviewedTotal}/${counts.total})` },
-    { id: 'export', label: '04. Application Tracker' }
+    { id: 'sheet', label: `Target Sheet (${prospects.length})` },
+    { id: 'template', label: `Templates (${templates.length})` },
+    { id: 'drafts', label: `Drafts & Gmail (${counts.reviewedTotal}/${counts.total})` },
+    { id: 'export', label: 'Tracker' }
   ];
 
   return (
-    <div className="min-h-screen flex flex-col student-aurora-bg text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors duration-200">
-      {/* Top Bar Contract: Strictly 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-6 py-3 bg-white/80 dark:bg-[#11131F]/85 backdrop-blur-xl border-b border-indigo-500/15 dark:border-indigo-400/15 shadow-[0_2px_18px_rgba(99,102,241,0.05)]">
+    <div className="min-h-screen flex flex-col apple-studio-canvas text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors duration-200">
+      {/* Top Bar Contract: Strictly 3 zones separated by gap-8 with Apple Frosted Glass Vibrancy */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-6 py-3 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.1]">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#top"
@@ -1830,13 +2210,13 @@ export default function App() {
             e.preventDefault();
             setActiveTab('drafts');
           }}
-          className="text-[18px] font-bold tracking-[-0.025em] bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 dark:from-indigo-400 dark:via-violet-400 dark:to-pink-400 bg-clip-text text-transparent font-display whitespace-nowrap shrink-0"
+          className="text-[17px] font-semibold tracking-[-0.022em] text-[#1D1D1F] dark:text-[#F5F5F7] font-display whitespace-nowrap shrink-0"
         >
-          Off Campus Apply
+          Off-Campus Mail Studio
         </a>
 
         {/* Zone 2: 4 concise single-line navigation links */}
-        <nav className="flex items-center gap-7 text-xs font-medium text-[#64748B] dark:text-[#94A3B8] overflow-x-auto">
+        <nav className="flex items-center gap-7 text-xs font-medium text-[#86868B] overflow-x-auto">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -1846,16 +2226,16 @@ export default function App() {
                 onClick={() => setActiveTab(item.id)}
                 className={`relative py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'text-indigo-600 dark:text-indigo-300 font-bold'
-                    : 'hover:text-[#1D1D1F] dark:hover:text-white'
+                    ? 'text-[#1D1D1F] dark:text-[#F5F5F7] font-semibold'
+                    : 'hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
                 }`}
               >
                 <span>{item.label}</span>
                 {isActive && (
                   <motion.div
                     layoutId="activeNavIndicator"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500 rounded-full"
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#0071E3] dark:bg-[#0A84FF] rounded-full"
                   />
                 )}
               </button>
@@ -1865,37 +2245,32 @@ export default function App() {
 
         {/* Zone 3: 1 primary action */}
         <div className="flex items-center shrink-0">
-          <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+          <button
             type="button"
             onClick={() => {
               syncProspectsToDrafts(prospects, true);
               setActiveTab('drafts');
             }}
-            className="px-4 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 rounded-full shadow-sm shadow-indigo-500/25 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-4 py-1.5 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] dark:hover:bg-[#409CFF] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Sync Sheet to Drafts
-          </motion.button>
+          </button>
         </div>
       </header>
 
-      {/* Secondary Student Control Bar: Role Track Switcher + MBA Playbook + XP Momentum + Gmail Auth */}
-      <div className="bg-white/75 dark:bg-[#11131F]/80 backdrop-blur-md border-b border-indigo-500/10 dark:border-white/[0.08] px-6 py-2.5">
+      {/* Secondary Apple Control Bar: Role Track Switcher + Placement Playbook + Gmail Auth */}
+      <div className="bg-white/70 dark:bg-[#1C1C1E]/70 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] px-6 py-2.5">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* Left: Student Applicant Identity, Role Track Switcher & Quick Copy Links */}
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white inline-flex items-center justify-center shadow-xs shrink-0">
-              <GraduationCap className="w-3.5 h-3.5" />
-            </span>
-            <span className="font-bold text-[#1D1D1F] dark:text-white">
+          {/* Left: Student Applicant Identity, Apple Segmented Role Track Switcher & Quick Links */}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#86868B]">
+            <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
               {studentProfile.fullName}
             </span>
             <span aria-hidden="true">·</span>
 
-            {/* Colorful Segmented Role Track Switcher (SDE, Full-Stack, AI/ML, MBA PM, MBA Strategy) */}
+            {/* Apple Segmented Role Track Switcher */}
             <div
-              className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-indigo-50/90 dark:bg-[#1E2235] border border-indigo-500/15 dark:border-indigo-400/15 rounded-[10px]"
+              className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[9px]"
               role="group"
               aria-label="Student Role Track Switcher"
             >
@@ -1908,8 +2283,8 @@ export default function App() {
                     onClick={() => handleSelectRoleTrack(track.id)}
                     className={`px-2.5 py-0.5 text-[11px] font-medium rounded-[7px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       isSelectedTrack
-                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs font-semibold'
-                        : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#1D1D1F] dark:hover:text-white'
+                        ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-[#F5F5F7] shadow-2xs font-semibold'
+                        : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
                     }`}
                     title={`Switch active Resume & Competency Track to ${track.label}`}
                   >
@@ -1925,7 +2300,7 @@ export default function App() {
               onClick={() =>
                 triggerCopy('top-resume', studentProfile.resumeUrl, 'Resume URL')
               }
-              className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              className="text-[#0071E3] dark:text-[#0A84FF] hover:underline font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               title="Copy your active track's Resume link"
             >
               <Link2 className="w-3 h-3" />
@@ -1935,7 +2310,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowProfileDrawer((prev) => !prev)}
-              className="px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className={`px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showProfileDrawer
+                  ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F]'
+                  : 'text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]'
+              }`}
             >
               <span>{showProfileDrawer ? 'Close Vault' : 'Resume Vault'}</span>
               {showProfileDrawer ? (
@@ -1947,37 +2326,37 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowPlaybookModal((prev) => !prev)}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-full inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 showPlaybookModal
-                  ? 'bg-gradient-to-r from-fuchsia-600 to-pink-600 text-white shadow-xs'
-                  : 'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-500/20 border border-fuchsia-500/20'
+                  ? 'bg-[#0071E3] dark:bg-[#0A84FF] text-white'
+                  : 'text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]'
               }`}
               title="Open MBA & Off-Campus Placement Coach Playbook"
             >
               <Briefcase className="w-3 h-3" />
-              <span>MBA &amp; Placement Playbook</span>
+              <span>Placement Playbook</span>
             </button>
           </div>
 
-          {/* Right: XP Momentum Pill + Google / Gmail Auth Connection + Command Bar + Theme Switcher */}
+          {/* Right: Tabular Outreach Score + Google / Gmail Auth Connection + Command Bar + Theme Switcher */}
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            {/* Animated Student Outreach XP Momentum Badge */}
-            <motion.div
-              key={counts.xpPoints}
-              initial={{ scale: 0.92, opacity: 0.8 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-              className="px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-pink-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-mono font-semibold text-[11px] inline-flex items-center gap-1.5"
-              title="Outreach Momentum XP — earn XP by approving pitches, saving drafts to Gmail, scheduling 7d follow-ups, and getting company replies!"
+            {/* Clean Unboxed Tabular Outreach Score Readout */}
+            <div
+              className="text-[11px] font-mono tabular-nums text-[#86868B] inline-flex items-center gap-1.5 px-2 py-0.5"
+              title="Outreach Momentum Score — earned by approving pitches, saving drafts to Gmail, scheduling 7d follow-ups, and receiving company replies"
             >
-              <span className="w-2 h-2 rounded-full bg-gradient-to-r from-amber-500 to-pink-500 animate-pulse" />
-              <span>{counts.xpPoints} XP</span>
+              <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                {counts.xpPoints} XP
+              </span>
               {counts.replied > 0 && (
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                  · {counts.replied} Replied!
-                </span>
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#248A3D] dark:text-[#30D158] font-semibold">
+                    {counts.replied} Replied
+                  </span>
+                </>
               )}
-            </motion.div>
+            </div>
 
             {/* Google Sign-In or Connected Gmail Account Status */}
             {needsAuth || !gmailToken ? (
@@ -1987,15 +2366,15 @@ export default function App() {
                 label="Sign in with Google"
               />
             ) : (
-              <div className="flex items-center gap-2 text-xs text-[#1D1D1F] dark:text-[#F5F5F7] bg-white dark:bg-[#1C1C1E] border border-emerald-500/30 rounded-full px-3 py-1 shadow-2xs">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <div className="flex items-center gap-2 text-xs text-[#1D1D1F] dark:text-[#F5F5F7] bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.12] rounded-full px-3 py-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#34C759] shrink-0" />
                 <span className="font-mono text-[11px] truncate max-w-[165px]">
                   {gmailUser?.email || 'Gmail Connected'}
                 </span>
                 <button
                   type="button"
                   onClick={handleGoogleLogout}
-                  className="text-[#86868B] hover:text-red-500 inline-flex items-center gap-1 ml-1 cursor-pointer"
+                  className="text-[#86868B] hover:text-[#D70015] dark:hover:text-[#FF453A] inline-flex items-center gap-1 ml-1 cursor-pointer"
                   title="Disconnect Gmail account"
                 >
                   <LogOut className="w-3 h-3" />
@@ -2009,14 +2388,14 @@ export default function App() {
                 setShowCommandPalette(true);
                 setCommandQuery('');
               }}
-              className="px-3 py-1 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED]/80 dark:bg-[#2C2C2E] hover:bg-[#D2D2D7]/70 dark:hover:bg-[#3A3A3C] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1 text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Open Command Palette (⌘K / Ctrl+K)"
             >
-              <Command className="w-3 h-3 text-indigo-500" />
+              <Command className="w-3 h-3 text-[#86868B]" />
               <span>⌘K</span>
             </button>
 
-            {/* Segmented Light / Dark Mode Switch */}
+            {/* Apple Segmented Light / Dark Mode Switch */}
             <div
               className="flex items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[8px]"
               role="group"
@@ -2027,8 +2406,8 @@ export default function App() {
                 onClick={() => setIsDarkMode(false)}
                 className={`px-2 py-1 text-xs font-medium rounded-[6px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   !isDarkMode
-                    ? 'bg-white text-indigo-600 shadow-xs font-semibold'
-                    : 'text-[#86868B] hover:text-white'
+                    ? 'bg-white text-[#1D1D1F] shadow-2xs font-semibold'
+                    : 'text-[#86868B] hover:text-[#F5F5F7]'
                 }`}
                 title="Switch to Daylight Mode (⌘/Ctrl + Shift + L)"
               >
@@ -2040,7 +2419,7 @@ export default function App() {
                 onClick={() => setIsDarkMode(true)}
                 className={`px-2 py-1 text-xs font-medium rounded-[6px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   isDarkMode
-                    ? 'bg-indigo-600 text-white shadow-xs font-semibold'
+                    ? 'bg-[#3A3A3C] text-[#F5F5F7] shadow-2xs font-semibold'
                     : 'text-[#86868B] hover:text-[#1D1D1F]'
                 }`}
                 title="Switch to Dark Mode (⌘/Ctrl + Shift + L)"
@@ -2052,17 +2431,17 @@ export default function App() {
           </div>
         </div>
 
-        {/* Animated XP Celebration Toast Pill */}
+        {/* Subtle Apple Activity Toast */}
         <AnimatePresence>
           {celebrationBadge && (
             <motion.div
-              initial={{ opacity: 0, y: -10, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.92 }}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
               className="max-w-[1440px] mx-auto mt-2 flex justify-end"
             >
-              <div className="px-3.5 py-1 rounded-full bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-amber-500 text-white text-xs font-bold shadow-md inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <div className="px-3 py-1 rounded-full bg-[#1D1D1F] dark:bg-[#2C2C2E] text-white text-xs font-medium border border-black/[0.08] dark:border-white/[0.12] inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#34C759]" />
                 <span>{celebrationBadge}</span>
               </div>
             </motion.div>
@@ -2076,15 +2455,15 @@ export default function App() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="max-w-[1440px] mx-auto mt-3 pt-3 border-t border-indigo-500/15 overflow-hidden"
+              className="max-w-[1440px] mx-auto mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.08] overflow-hidden"
             >
-              <div className="bg-gradient-to-br from-indigo-600/[0.06] via-fuchsia-500/[0.06] to-amber-500/[0.06] dark:from-indigo-500/[0.14] dark:via-fuchsia-500/[0.12] dark:to-amber-500/[0.1] border border-indigo-500/20 rounded-2xl p-5 space-y-4">
+              <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
                       Placement Director’s Off-Campus Framework
                     </span>
-                    <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white mt-0.5">
+                    <h2 className="text-base font-semibold text-[#1D1D1F] dark:text-white mt-0.5">
                       4 High-Conversion Levers for MBA &amp; Off-Campus Internships / Jobs
                     </h2>
                   </div>
@@ -2097,7 +2476,7 @@ export default function App() {
                         setActiveTab('drafts');
                         setShowPlaybookModal(false);
                       }}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 rounded-full shadow-xs cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors cursor-pointer"
                     >
                       Load MBA PM &amp; Strategy Cohort
                     </button>
@@ -2109,14 +2488,26 @@ export default function App() {
                         setActiveTab('drafts');
                         setShowPlaybookModal(false);
                       }}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 rounded-full shadow-xs cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer"
                     >
                       Load MBA VC, PE &amp; IB Cohort
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        handleSelectPresetPack('pack-mba-fmcg-genman');
+                        handleSelectRoleTrack('track-mba-marketing');
+                        setActiveTab('drafts');
+                        setShowPlaybookModal(false);
+                      }}
+                      className="px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer"
+                    >
+                      Load MBA FMCG &amp; Brand Cohort
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowPlaybookModal(false)}
-                      className="px-3 py-1.5 text-xs font-medium text-[#64748B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
                     >
                       Close
                     </button>
@@ -2124,36 +2515,36 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-indigo-500/15 space-y-1.5">
-                    <div className="font-bold text-indigo-600 dark:text-indigo-400">
+                  <div className="p-3.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
                       1. 12-Min Alumni Coffee Chats
                     </div>
-                    <p className="text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-                      Never ask a Senior Partner or VP for a job on Touch 1. Ask for a <strong>12-minute informational coffee chat</strong> with 3 prepared questions to build an internal champion before shortlist season.
+                    <p className="text-[#86868B] leading-relaxed">
+                      Never ask a Senior Partner or VP for a job on Touch 1. Ask for a <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">12-minute informational coffee chat</strong> with 3 prepared questions to build an internal champion before shortlist season.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-fuchsia-500/15 space-y-1.5">
-                    <div className="font-bold text-fuchsia-600 dark:text-fuchsia-400">
+                  <div className="p-3.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
                       2. Case Tear-Downs &gt; Generic CVs
                     </div>
-                    <p className="text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-                      Attach a 3-slide <strong>Product Tear-Down, GTM Memo, or Unit-Economics Model</strong> (or GitHub prototype) tailored to their company so you bypass standard HR screening.
+                    <p className="text-[#86868B] leading-relaxed">
+                      Attach a 3-slide <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">Product Tear-Down, GTM Memo, or Unit-Economics Model</strong> (or GitHub prototype) tailored to their company so you bypass standard HR screening.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-amber-500/15 space-y-1.5">
-                    <div className="font-bold text-amber-600 dark:text-amber-400">
+                  <div className="p-3.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
                       3. The 7-Day Value-Add Bump
                     </div>
-                    <p className="text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-                      60% of executive &amp; founder replies come on the <strong>Day-7 follow-up</strong>. Schedule a 7d reminder on every sent pitch and bump the thread with a new metric or case insight.
+                    <p className="text-[#86868B] leading-relaxed">
+                      60% of executive &amp; founder replies come on the <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">Day-7 follow-up</strong>. Schedule a 7d reminder on every sent pitch and bump the thread with a new metric or case insight.
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-emerald-500/15 space-y-1.5">
-                    <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                  <div className="p-3.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
                       4. Automated Reply Triage
                     </div>
-                    <p className="text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
-                      Use <strong>Follow-Up Mode + Gmail Reply Scan</strong> to automatically detect when a company replies, stop follow-up reminders, and move active threads to the top of your queue.
+                    <p className="text-[#86868B] leading-relaxed">
+                      Use <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">Follow-Up Mode + Gmail Reply Scan</strong> to automatically detect when a company replies, stop follow-up reminders, and move active threads to the top of your queue.
                     </p>
                   </div>
                 </div>
@@ -2313,12 +2704,82 @@ export default function App() {
                   />
                 </div>
               </div>
+
+              {/* PDF Resume Attachment & Workspace Backup / Reset Bar inside Resume Vault */}
+              <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="px-3 py-1.5 font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {studentProfile.resumePdfName
+                        ? `Replace PDF (${studentProfile.resumePdfName} · ${studentProfile.resumePdfSizeKb || 42} KB)`
+                        : 'Attach 1-Page Resume (.PDF / .TXT) for Gmail Drafts'}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".pdf,.txt"
+                      onChange={handleResumeFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {studentProfile.resumePdfName && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentProfile((prev) => ({
+                          ...prev,
+                          resumePdfName: undefined,
+                          resumePdfBase64: undefined,
+                          resumePdfSizeKb: undefined
+                        }));
+                        showToast('Removed attached PDF file from profile');
+                      }}
+                      className="text-[#86868B] hover:text-[#D70015] dark:hover:text-[#FF453A] font-medium cursor-pointer"
+                    >
+                      Remove PDF
+                    </button>
+                  )}
+                  <span className="text-[11px] text-[#86868B]">
+                    When attached, saving any draft to Gmail automatically bundles your PDF via MIME &amp; extracts skills.
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportWorkspaceJson}
+                    className="px-3 py-1 font-medium text-[#1D1D1F] dark:text-white bg-[#F5F5F7] dark:bg-[#2C2C2E] hover:bg-[#E8E8ED] border border-black/[0.08] dark:border-white/[0.1] rounded-full inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Backup JSON</span>
+                  </button>
+                  <label className="px-3 py-1 font-medium text-[#1D1D1F] dark:text-white bg-[#F5F5F7] dark:bg-[#2C2C2E] hover:bg-[#E8E8ED] border border-black/[0.08] dark:border-white/[0.1] rounded-full inline-flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    <span>Restore JSON</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={handleImportWorkspaceJson}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResetWorkspaceToDemo}
+                    className="px-3 py-1 font-medium text-[#86868B] hover:text-[#D70015] dark:hover:text-[#FF453A] cursor-pointer"
+                    title="Reset workspace to default demo companies and templates"
+                  >
+                    Reset Demo Data
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Apple Toast Pill Notification */}
+      {/* Apple Toast Pill Notification with 1-Click Undo */}
       <AnimatePresence>
         {toastBanner && (
           <motion.div
@@ -2326,10 +2787,19 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.16 }}
-            className="fixed bottom-5 right-6 z-40 bg-[#1D1D1F]/95 dark:bg-[#2C2C2E]/95 backdrop-blur-md text-white text-xs font-medium px-4 py-2.5 rounded-full border border-white/[0.12] flex items-center gap-2 shadow-lg"
+            className="fixed bottom-5 right-6 z-40 bg-[#1D1D1F]/95 dark:bg-[#2C2C2E]/95 backdrop-blur-md text-white text-xs font-medium px-4 py-2.5 rounded-full border border-white/[0.12] flex items-center gap-3 shadow-lg"
           >
             <Check className="w-3.5 h-3.5 text-[#34C759] shrink-0" />
             <span>{toastBanner}</span>
+            {undoSnapshot && (
+              <button
+                type="button"
+                onClick={handleTriggerUndo}
+                className="px-2.5 py-0.5 text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white rounded-full transition-colors cursor-pointer"
+              >
+                Undo
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -2957,9 +3427,9 @@ export default function App() {
                   </h1>
                   {followUpModeEnabled && (
                     <motion.span
-                      initial={{ opacity: 0, scale: 0.9 }}
+                      initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      className="px-2.5 py-0.5 text-[11px] font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-full shadow-xs inline-flex items-center gap-1"
+                      className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158] border border-[#34C759]/30 rounded-full inline-flex items-center gap-1"
                     >
                       <Inbox className="w-3 h-3" />
                       <span>Follow-Up Mode · Replies Prioritized</span>
@@ -2985,7 +3455,7 @@ export default function App() {
                   {lastReplyScanAt && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      <span className="text-[#248A3D] dark:text-[#30D158] font-medium">
                         Gmail scanned at {lastReplyScanAt}
                       </span>
                     </>
@@ -2999,10 +3469,10 @@ export default function App() {
                   type="button"
                   onClick={handleToggleFollowUpMode}
                   disabled={isScanningReplies}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-full border inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3.5 py-1.5 text-xs font-medium rounded-full border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     followUpModeEnabled
-                      ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white border-transparent shadow-sm'
-                      : 'bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border-black/[0.12] dark:border-white/[0.14] hover:border-emerald-500/50'
+                      ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F] border-transparent font-semibold'
+                      : 'bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border-black/[0.12] dark:border-white/[0.14] hover:bg-[#F5F5F7] dark:hover:bg-[#2C2C2E]'
                   }`}
                   title="Prioritize active company replies & scheduled follow-ups at the top of the queue and scan Gmail"
                 >
@@ -3015,10 +3485,10 @@ export default function App() {
                   type="button"
                   onClick={() => handleScanGmailReplies()}
                   disabled={isScanningReplies}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shadow-xs disabled:opacity-60 inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-full bg-white dark:bg-[#1C1C1E] hover:bg-[#F5F5F7] dark:hover:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.12] dark:border-white/[0.14] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   title="Scan your Gmail inbox for replies from target companies & recruiters and automatically mark them as Replied"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isScanningReplies ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#0071E3] dark:text-[#0A84FF] ${isScanningReplies ? 'animate-spin' : ''}`} />
                   <span>
                     {isScanningReplies ? 'Scanning Gmail...' : 'Scan Gmail for Replies'}
                   </span>
@@ -3029,7 +3499,7 @@ export default function App() {
                   onClick={() => setZenFocusMode((prev) => !prev)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-full border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     zenFocusMode
-                      ? 'bg-[#0071E3] text-white border-[#0071E3]'
+                      ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F] border-transparent'
                       : 'bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border-black/[0.12] dark:border-white/[0.14] hover:bg-[#F5F5F7] dark:hover:bg-[#2C2C2E]'
                   }`}
                   title="Toggle distraction-free Zen Focus Mode (Shortcut: F)"
@@ -3054,7 +3524,7 @@ export default function App() {
                     onClick={() => setDraftFilter('all')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       draftFilter === 'all'
-                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                   >
@@ -3065,14 +3535,13 @@ export default function App() {
                     onClick={() => setDraftFilter('replied')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
                       draftFilter === 'replied'
-                        ? 'bg-emerald-600 text-white shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#248A3D] dark:text-[#30D158] shadow-2xs font-semibold'
                         : counts.replied > 0
-                        ? 'text-emerald-700 dark:text-emerald-400 font-semibold hover:bg-emerald-500/10'
+                        ? 'text-[#248A3D] dark:text-[#30D158] font-semibold hover:text-[#1D1D1F] dark:hover:text-white'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                     title="Filter companies that have replied to your outreach"
                   >
-                    <Sparkles className="w-3 h-3" />
                     <span>Replied ({counts.replied})</span>
                   </button>
                   <button
@@ -3080,7 +3549,7 @@ export default function App() {
                     onClick={() => setDraftFilter('followup_scheduled')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer ${
                       draftFilter === 'followup_scheduled'
-                        ? 'bg-white dark:bg-[#2C2C2E] text-amber-600 dark:text-amber-400 shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#B25000] dark:text-[#FF9F0A] shadow-2xs font-semibold'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                     title="Filter companies with a 7-day follow-up reminder scheduled"
@@ -3093,7 +3562,7 @@ export default function App() {
                     onClick={() => setDraftFilter('needs_review')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       draftFilter === 'needs_review'
-                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                   >
@@ -3104,7 +3573,7 @@ export default function App() {
                     onClick={() => setDraftFilter('approved')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       draftFilter === 'approved'
-                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                   >
@@ -3115,7 +3584,7 @@ export default function App() {
                     onClick={() => setDraftFilter('sent')}
                     className={`px-2.5 py-1.5 text-xs font-medium rounded-[8px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       draftFilter === 'sent'
-                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                     }`}
                   >
@@ -3126,9 +3595,9 @@ export default function App() {
                 {/* Batch Save All Drafts to Gmail Button */}
                 <button
                   type="button"
-                  onClick={requestBatchSaveToGmail}
+                  onClick={() => requestBatchSaveToGmail()}
                   disabled={isSavingToGmail}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#0071E3] to-indigo-600 hover:from-[#0077ED] hover:to-indigo-500 disabled:opacity-50 rounded-full shadow-xs transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] dark:hover:bg-[#409CFF] disabled:opacity-50 rounded-full transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <MailPlus className="w-3.5 h-3.5" />
                   <span>Save All {counts.total} to Gmail Drafts</span>
@@ -3136,68 +3605,68 @@ export default function App() {
               </div>
             </div>
 
-            {/* MBA & Off-Campus Placement Conversion Funnel & CRM Bar */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 bg-white/90 dark:bg-[#1C1C1E]/90 backdrop-blur-md border border-black/[0.07] dark:border-white/[0.1] rounded-2xl p-3 shadow-xs">
-              <div className="px-3 py-2 rounded-xl bg-indigo-500/[0.06] dark:bg-indigo-500/[0.12] border border-indigo-500/15">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+            {/* Apple Single-Elevation Placement Funnel & CRM Telemetry Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-black/[0.06] dark:divide-white/[0.08] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden">
+              <div className="px-4 py-3">
+                <div className="text-[11px] font-medium text-[#86868B]">
                   1. Target Cohort
                 </div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
+                <div className="text-lg font-semibold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
                   {counts.total} <span className="text-xs font-normal text-[#86868B]">firms</span>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-sky-500/[0.06] dark:bg-sky-500/[0.12] border border-sky-500/15">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+              <div className="px-4 py-3">
+                <div className="text-[11px] font-medium text-[#86868B]">
                   2. Pitch Ready
                 </div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
+                <div className="text-lg font-semibold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
                   {counts.reviewedTotal}{' '}
                   <span className="text-xs font-normal text-[#86868B]">({counts.progressPct}%)</span>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-violet-500/[0.06] dark:bg-violet-500/[0.12] border border-violet-500/15">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+              <div className="px-4 py-3">
+                <div className="text-[11px] font-medium text-[#86868B]">
                   3. Saved in Gmail
                 </div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
+                <div className="text-lg font-semibold font-mono tabular-nums text-[#0071E3] dark:text-[#0A84FF] mt-0.5">
                   {counts.savedInGmail}{' '}
                   <span className="text-xs font-normal text-[#86868B]">drafts</span>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-amber-500/[0.08] dark:bg-amber-500/[0.14] border border-amber-500/20">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              <div className="px-4 py-3">
+                <div className="text-[11px] font-medium text-[#86868B]">
                   4. 7d Follow-Ups
                 </div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1D1D1F] dark:text-white mt-0.5">
+                <div className="text-lg font-semibold font-mono tabular-nums text-[#B25000] dark:text-[#FF9F0A] mt-0.5">
                   {counts.followUpScheduled}{' '}
                   <span className="text-xs font-normal text-[#86868B]">scheduled</span>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-emerald-500/[0.08] dark:bg-emerald-500/[0.15] border border-emerald-500/25">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <div className="px-4 py-3">
+                <div className="text-[11px] font-medium text-[#86868B]">
                   5. Active Replies
                 </div>
-                <div className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">
+                <div className="text-lg font-semibold font-mono tabular-nums text-[#248A3D] dark:text-[#30D158] mt-0.5">
                   {counts.replied}{' '}
                   <span className="text-xs font-normal text-[#86868B]">threads</span>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868B]">
+              <div className="px-4 py-3 flex flex-col justify-between bg-[#F5F5F7]/50 dark:bg-[#2C2C2E]/30">
+                <span className="text-[11px] font-medium text-[#86868B]">
                   Placement CRM
                 </span>
                 <button
                   type="button"
                   onClick={handleExportTrackerCsv}
-                  className="mt-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-lg inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                  className="mt-1 px-3 py-1 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#2C2C2E] hover:bg-[#E8E8ED] dark:hover:bg-[#3A3A3C] border border-black/[0.08] dark:border-white/[0.1] rounded-full inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   title="Download your complete off-campus placement tracker CSV with statuses, follow-ups, and replies"
                 >
-                  <Download className="w-3 h-3" />
+                  <Download className="w-3 h-3 text-[#0071E3] dark:text-[#0A84FF]" />
                   <span>Export CRM CSV</span>
                 </button>
               </div>
@@ -3207,8 +3676,8 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Target Company Queue List */}
               {!zenFocusMode && (
-                <div className="lg:col-span-4 bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.03)]">
-                  <div className="p-3.5 border-b border-black/[0.06] dark:border-white/[0.08] bg-gradient-to-r from-[#F5F5F7]/80 via-indigo-50/30 to-[#F5F5F7]/80 dark:from-[#2C2C2E]/50 dark:via-indigo-950/20 dark:to-[#2C2C2E]/50 space-y-2.5">
+                <div className="lg:col-span-4 bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden">
+                  <div className="p-3.5 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F5F5F7]/70 dark:bg-[#2C2C2E]/40 space-y-2.5">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -3220,9 +3689,28 @@ export default function App() {
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-[#86868B]">
-                        Outreach Type:
-                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#86868B] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredDrafts.length > 0 &&
+                            filteredDrafts.every((d) => selectedQueueIds.includes(d.id))
+                          }
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedQueueIds(filteredDrafts.map((d) => d.id));
+                            } else {
+                              setSelectedQueueIds([]);
+                            }
+                          }}
+                          className="rounded border-black/20 text-[#0071E3] focus:ring-[#0071E3]"
+                        />
+                        <span>
+                          {selectedQueueIds.length > 0
+                            ? `${selectedQueueIds.length} selected`
+                            : 'Select batch'}
+                        </span>
+                      </label>
                       <select
                         aria-label="Filter by outreach category"
                         value={categoryFilter}
@@ -3239,6 +3727,51 @@ export default function App() {
                         ))}
                       </select>
                     </div>
+
+                    {selectedQueueIds.length > 0 && (
+                      <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const subset = drafts.filter((d) =>
+                              selectedQueueIds.includes(d.id)
+                            );
+                            requestBatchSaveToGmail(subset);
+                          }}
+                          className="px-2.5 py-1 font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full cursor-pointer"
+                        >
+                          Save {selectedQueueIds.length} to Gmail
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const dueLabel = getSevenDayFollowUpDateLabel();
+                            const timestamp = getCurrentTimestamp();
+                            setDrafts((prev) =>
+                              prev.map((d) =>
+                                selectedQueueIds.includes(d.id)
+                                  ? {
+                                      ...d,
+                                      followUpDueAt: dueLabel,
+                                      followUpNote:
+                                        d.followUpNote ||
+                                        `Send 7-day follow-up bump to ${d.recipientName} (${d.role})`,
+                                      updatedAt: timestamp
+                                    }
+                                  : d
+                              )
+                            );
+                            showToast(
+                              `Scheduled 7d follow-up for ${selectedQueueIds.length} selected companies`
+                            );
+                            setSelectedQueueIds([]);
+                          }}
+                          className="px-2.5 py-1 font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-full cursor-pointer"
+                        >
+                          +7d Reminder ({selectedQueueIds.length})
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {filteredDrafts.length === 0 ? (
@@ -3265,6 +3798,7 @@ export default function App() {
                     <div className="divide-y divide-black/[0.06] dark:divide-white/[0.08] max-h-[680px] overflow-y-auto">
                       {filteredDrafts.map((draft, idx) => {
                         const isSelected = selectedDraft?.id === draft.id;
+                        const isChecked = selectedQueueIds.includes(draft.id);
                         const rowAnalysis = analyzeDeliverability(
                           draft,
                           prospects.find((p) => p.id === draft.prospectId),
@@ -3276,6 +3810,11 @@ export default function App() {
                           rowAnalysis.spamTriggersFound.length > 0 ||
                           !rowAnalysis.hasResumeReference;
                         const monogram = getCompanyMonogram(draft.company);
+                        const rowHealthScore = analyzeResumeHealthAgainstRole(
+                          studentProfile,
+                          draft,
+                          prospects.find((p) => p.id === draft.prospectId)
+                        ).score;
 
                         return (
                           <motion.div
@@ -3290,17 +3829,31 @@ export default function App() {
                                 setSelectedDraftId(draft.id);
                               }
                             }}
-                            className={`w-full text-left p-3.5 transition-colors flex items-start gap-3 cursor-pointer ${
+                            className={`w-full text-left p-3.5 transition-colors flex items-start gap-2.5 cursor-pointer ${
                               isSelected
-                                ? 'bg-gradient-to-r from-[#0071E3]/[0.1] via-indigo-500/[0.07] to-transparent dark:from-[#0A84FF]/[0.18] dark:via-indigo-500/[0.12] dark:to-transparent'
-                                : draft.status === 'replied'
-                                ? 'bg-emerald-500/[0.05] dark:bg-emerald-500/[0.08] hover:bg-emerald-500/[0.1]'
+                                ? 'bg-[#0071E3]/[0.08] dark:bg-[#0A84FF]/[0.16]'
                                 : 'hover:bg-[#F5F5F7]/80 dark:hover:bg-[#2C2C2E]/40'
                             }`}
                           >
-                            {/* Colorful Student Company Monogram */}
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${draft.company}`}
+                              checked={isChecked}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedQueueIds((prev) => [...prev, draft.id]);
+                                } else {
+                                  setSelectedQueueIds((prev) =>
+                                    prev.filter((id) => id !== draft.id)
+                                  );
+                                }
+                              }}
+                              className="mt-2.5 rounded border-black/20 text-[#0071E3] focus:ring-[#0071E3] shrink-0 cursor-pointer"
+                            />
+                            {/* Apple Squircle Company Monogram */}
                             <div
-                              className={`w-9 h-9 rounded-xl border flex items-center justify-center font-mono text-xs font-bold shrink-0 mt-0.5 transition-transform ${getCompanyColorClasses(
+                              className={`w-9 h-9 rounded-xl border flex items-center justify-center font-mono text-xs font-semibold shrink-0 mt-0.5 transition-colors ${getCompanyColorClasses(
                                 draft.company,
                                 isSelected
                               )}`}
@@ -3316,18 +3869,18 @@ export default function App() {
                                   </span>
                                   {draft.company}
                                 </span>
-                                <div className="flex items-center gap-1 shrink-0">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                   {draft.status === 'replied' && (
                                     <span
-                                      className="px-2 py-0.5 text-[10px] font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-full shadow-xs inline-flex items-center gap-1"
+                                      className="text-[11px] font-semibold text-[#248A3D] dark:text-[#30D158] inline-flex items-center gap-1"
                                       title={
                                         draft.replySnippet
                                           ? `Reply from ${draft.replyFrom || draft.recipientName}: "${draft.replySnippet}"`
                                           : 'Company replied to your thread'
                                       }
                                     >
-                                      <Sparkles className="w-2.5 h-2.5 shrink-0" />
-                                      <span>Replied{draft.repliedAt ? ` · ${draft.repliedAt}` : '!'}</span>
+                                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                      <span>Replied</span>
                                     </span>
                                   )}
 
@@ -3335,18 +3888,18 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={(e) => handleToggleFollowUpTask(draft, e)}
-                                      className="px-2 py-0.5 text-[10px] font-semibold bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full inline-flex items-center gap-1 hover:bg-amber-500/25 transition-colors cursor-pointer"
+                                      className="text-[11px] font-medium text-[#B25000] dark:text-[#FF9F0A] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                                       title={`7-day follow-up reminder scheduled for ${draft.followUpDueAt}. Click to clear reminder.`}
                                     >
                                       <Clock className="w-2.5 h-2.5 shrink-0" />
-                                      <span>7d Follow-Up · {draft.followUpDueAt}</span>
+                                      <span>7d · {draft.followUpDueAt}</span>
                                     </button>
                                   ) : (
                                     draft.status !== 'replied' && (
                                       <button
                                         type="button"
                                         onClick={(e) => handleToggleFollowUpTask(draft, e)}
-                                        className="px-1.5 py-0.5 text-[10px] font-medium text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white bg-[#F5F5F7] dark:bg-[#2C2C2E] hover:bg-[#E8E8ED] dark:hover:bg-[#3A3A3C] rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                        className="text-[11px] font-medium text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
                                         title={`Schedule a 7-day follow-up reminder for ${draft.company}`}
                                       >
                                         <Clock className="w-2.5 h-2.5 shrink-0" />
@@ -3354,33 +3907,21 @@ export default function App() {
                                       </button>
                                     )
                                   )}
+
                                   <span
-                                    className={`px-1.5 py-0.5 rounded-md font-mono tabular-nums text-[10px] font-bold border ${
-                                      (() => {
-                                        const rowHealth = analyzeResumeHealthAgainstRole(
-                                          studentProfile,
-                                          draft,
-                                          prospects.find((p) => p.id === draft.prospectId)
-                                        );
-                                        if (rowHealth.score >= 85) {
-                                          return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
-                                        }
-                                        if (rowHealth.score >= 65) {
-                                          return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
-                                        }
-                                        return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30';
-                                      })()
+                                    className={`font-mono tabular-nums text-[11px] font-semibold ${
+                                      rowHealthScore >= 85
+                                        ? 'text-[#248A3D] dark:text-[#30D158]'
+                                        : rowHealthScore >= 65
+                                        ? 'text-[#B25000] dark:text-[#FF9F0A]'
+                                        : 'text-[#D70015] dark:text-[#FF453A]'
                                     }`}
                                     title="Resume & Tech Stack Health Score (0-100) for this role"
                                   >
-                                    CV{' '}
-                                    {
-                                      analyzeResumeHealthAgainstRole(
-                                        studentProfile,
-                                        draft,
-                                        prospects.find((p) => p.id === draft.prospectId)
-                                      ).score
-                                    }
+                                    CV {rowHealthScore}
+                                  </span>
+                                  <span className="text-[#86868B]" aria-hidden="true">
+                                    ·
                                   </span>
                                   <span className="font-mono tabular-nums text-[11px] text-[#86868B]">
                                     {rowAnalysis.wordCount}w
@@ -3396,7 +3937,7 @@ export default function App() {
                               </p>
 
                               {draft.status === 'replied' && draft.replySnippet && (
-                                <p className="text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 rounded-lg px-2 py-1 mt-1.5 line-clamp-2 italic">
+                                <p className="text-[11px] text-[#248A3D] dark:text-[#30D158] bg-[#34C759]/[0.08] dark:bg-[#30D158]/[0.12] border border-[#34C759]/20 rounded-lg px-2 py-1 mt-1.5 line-clamp-2">
                                   &ldquo;{draft.replySnippet}&rdquo;
                                 </p>
                               )}
@@ -3414,14 +3955,14 @@ export default function App() {
                                 <span
                                   className={
                                     draft.status === 'replied'
-                                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                                      : draft.gmailDraftId
                                       ? 'text-[#248A3D] dark:text-[#30D158] font-semibold'
+                                      : draft.gmailDraftId
+                                      ? 'text-[#248A3D] dark:text-[#30D158] font-medium'
                                       : draft.status === 'sent'
                                       ? 'text-[#0071E3] dark:text-[#0A84FF] font-medium'
                                       : draft.status === 'approved'
                                       ? 'text-[#248A3D] dark:text-[#30D158] font-medium'
-                                      : 'text-amber-600 dark:text-amber-400 font-medium'
+                                      : 'text-[#B25000] dark:text-[#FF9F0A] font-medium'
                                   }
                                 >
                                   {statusLabel(draft.status, Boolean(draft.gmailDraftId))}
@@ -3429,7 +3970,7 @@ export default function App() {
                                 {hasWarning && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span className="text-red-600 dark:text-red-400 font-medium">
+                                    <span className="text-[#D70015] dark:text-[#FF453A] font-medium">
                                       Check
                                     </span>
                                   </>
@@ -3458,10 +3999,10 @@ export default function App() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                      className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.04)]"
+                      className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden"
                     >
                       {/* Composer Top Mode & Per-Draft Template Switcher Toolbar */}
-                      <div className="px-5 py-3 bg-gradient-to-r from-[#F5F5F7]/90 via-indigo-50/40 to-[#F5F5F7]/90 dark:from-[#2C2C2E]/60 dark:via-indigo-950/25 dark:to-[#2C2C2E]/60 border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                      <div className="px-5 py-3 bg-[#F5F5F7]/80 dark:bg-[#2C2C2E]/50 border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
                         {/* Apple Segmented View Mode Switcher */}
                         <div className="flex items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[9px]">
                           <button
@@ -3469,7 +4010,7 @@ export default function App() {
                             onClick={() => setComposerViewMode('edit')}
                             className={`px-3 py-1 text-xs font-medium rounded-[7px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                               composerViewMode === 'edit'
-                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                                 : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                             }`}
                           >
@@ -3480,7 +4021,7 @@ export default function App() {
                             onClick={() => setComposerViewMode('highlight')}
                             className={`px-3 py-1 text-xs font-medium rounded-[7px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                               composerViewMode === 'highlight'
-                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                                 : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                             }`}
                           >
@@ -3491,7 +4032,7 @@ export default function App() {
                             onClick={() => setComposerViewMode('diff')}
                             className={`px-3 py-1 text-xs font-medium rounded-[7px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                               composerViewMode === 'diff'
-                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-xs font-semibold'
+                                ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
                                 : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                             }`}
                           >
@@ -3520,17 +4061,17 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => handleToggleMarkReplied(selectedDraft)}
-                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               selectedDraft.status === 'replied'
-                                ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white border-transparent font-semibold shadow-xs'
-                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:border-emerald-500/50'
+                                ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158] border-[#34C759]/35 font-semibold'
+                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C]'
                             }`}
                             title="Mark or unmark this company as having replied to your outreach"
                           >
-                            <Sparkles className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>
                               {selectedDraft.status === 'replied'
-                                ? 'Replied! (Active)'
+                                ? 'Replied (Active)'
                                 : 'Mark Replied'}
                             </span>
                           </button>
@@ -3540,8 +4081,8 @@ export default function App() {
                             onClick={() => handleToggleFollowUpTask(selectedDraft)}
                             className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               selectedDraft.followUpDueAt
-                                ? 'bg-amber-500/15 dark:bg-amber-400/20 text-amber-800 dark:text-amber-300 border-amber-500/35 font-semibold'
-                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7]'
+                                ? 'bg-[#FF9F0A]/15 text-[#B25000] dark:text-[#FF9F0A] border-[#FF9F0A]/35 font-semibold'
+                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C]'
                             }`}
                             title={
                               selectedDraft.followUpDueAt
@@ -3561,29 +4102,27 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setShowResumeHealthDrawer((prev) => !prev)}
-                              className={`px-2.5 py-1.5 text-xs font-bold border rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                              className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 showResumeHealthDrawer
-                                  ? resumeHealth.score >= 85
-                                    ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white border-transparent shadow-xs'
-                                    : resumeHealth.score >= 65
-                                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent shadow-xs'
-                                    : 'bg-gradient-to-r from-rose-600 to-pink-600 text-white border-transparent shadow-xs'
-                                  : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12]'
+                                  ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F] border-transparent font-semibold'
+                                  : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C]'
                               }`}
                               title="Analyze your studentProfile Resume URL & Tech Stack against this role (0-100 Health Score)"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
-                              <span>Resume Health: {resumeHealth.score}/100</span>
+                              <span className="font-mono tabular-nums">
+                                Resume Health: {resumeHealth.score}/100
+                              </span>
                             </button>
                           )}
 
                           <button
                             type="button"
                             onClick={() => setShowMbaStudioDrawer((prev) => !prev)}
-                            className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               showMbaStudioDrawer
-                                ? 'bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white border-transparent shadow-xs'
-                                : 'bg-white dark:bg-[#2C2C2E] text-indigo-700 dark:text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/10'
+                                ? 'bg-[#0071E3] dark:bg-[#0A84FF] text-white border-transparent font-semibold'
+                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C]'
                             }`}
                             title="Open MBA 3-Slide Case Tear-Down & 12-Minute Coffee Chat Studio for this company"
                           >
@@ -3596,8 +4135,8 @@ export default function App() {
                             onClick={() => setShowLinkedInCompanion((prev) => !prev)}
                             className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               showLinkedInCompanion
-                                ? 'bg-[#0071E3] text-white border-[#0071E3]'
-                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7]'
+                                ? 'bg-[#0071E3] dark:bg-[#0A84FF] text-white border-transparent'
+                                : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C]'
                             }`}
                             title="Generate matching <300 char LinkedIn connection request note"
                           >
@@ -3610,7 +4149,7 @@ export default function App() {
                             onClick={() => setMobilePreviewWidth((prev) => !prev)}
                             className={`px-2.5 py-1.5 text-xs font-medium border rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               mobilePreviewWidth
-                                ? 'bg-[#1D1D1F] dark:bg-[#0A84FF] text-white border-transparent'
+                                ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F] border-transparent'
                                 : 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border-black/[0.1] dark:border-white/[0.12]'
                             }`}
                             title="Toggle 375px iPhone reading width"
@@ -3652,28 +4191,91 @@ export default function App() {
                         </div>
                       </div>
 
+                      {/* Multi-Touch Sequence Switcher (Day 0 → Day 4 → Day 8 → Post-Call) + Optimal Send-Time Advisor */}
+                      {multiTouchSequenceForSelected.length > 0 && optimalSendWindowForSelected && (
+                        <div className="px-5 py-2.5 bg-white dark:bg-[#1C1C1E] border-b border-black/[0.06] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-semibold text-[#86868B]">
+                              4-Touch Sequence:
+                            </span>
+                            <div
+                              className="inline-flex flex-wrap items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[9px]"
+                              role="group"
+                              aria-label="Multi-Touch Outreach Sequence"
+                            >
+                              {multiTouchSequenceForSelected.map((step) => {
+                                const isCurrentTouch =
+                                  (selectedDraft.activeTouchStage || 1) === step.stage;
+                                return (
+                                  <button
+                                    key={step.stage}
+                                    type="button"
+                                    onClick={() => handleSelectTouchStage(step.stage)}
+                                    className={`px-2.5 py-1 text-[11px] font-medium rounded-[7px] transition-all cursor-pointer whitespace-nowrap ${
+                                      isCurrentTouch
+                                        ? 'bg-white dark:bg-[#3A3A3C] text-[#0071E3] dark:text-[#0A84FF] shadow-2xs font-semibold'
+                                        : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                    }`}
+                                    title={step.title}
+                                  >
+                                    {step.shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div
+                            className="flex flex-wrap items-center gap-2 text-[11px]"
+                            title={optimalSendWindowForSelected.rationale}
+                          >
+                            <span className="text-[#86868B]">Best Send Window:</span>
+                            <span className="font-mono font-semibold text-[#1D1D1F] dark:text-white">
+                              {optimalSendWindowForSelected.bestWindowLabel}
+                            </span>
+                            <span className="text-[#248A3D] dark:text-[#30D158] font-semibold">
+                              ({optimalSendWindowForSelected.openRateLift})
+                            </span>
+                            <a
+                              href={buildGoogleCalendarReminderUrl({
+                                title: `Send Pitch to ${selectedDraft.company} — ${selectedDraft.recipientName} (${optimalSendWindowForSelected.personaLabel})`,
+                                details: `${optimalSendWindowForSelected.rationale}\n\nSubject: ${selectedDraft.subject}`,
+                                daysFromNow: optimalSendWindowForSelected.recommendedDaysFromNow,
+                                durationMinutes: 15
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[#0071E3] dark:text-[#0A84FF] hover:underline font-medium inline-flex items-center gap-0.5"
+                            >
+                              <span>Lock Send Slot</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Active Reply Detected Banner */}
                       {selectedDraft.status === 'replied' && (
-                        <div className="px-5 py-3 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
+                        <div className="px-5 py-3 bg-[#34C759]/[0.08] dark:bg-[#30D158]/[0.14] border-b border-[#34C759]/25 flex flex-wrap items-center justify-between gap-3 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
                           <div className="space-y-1 flex-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-bold inline-flex items-center gap-1 shadow-xs">
-                                <Sparkles className="w-3 h-3" />
+                              <span className="font-semibold text-[#248A3D] dark:text-[#30D158] inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>Active Reply from {selectedDraft.company}</span>
                               </span>
                               {selectedDraft.repliedAt && (
-                                <span className="font-mono text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold">
-                                  Received {selectedDraft.repliedAt}
+                                <span className="font-mono text-[11px] text-[#86868B]">
+                                  · Received {selectedDraft.repliedAt}
                                 </span>
                               )}
                               {selectedDraft.replyFrom && (
                                 <span className="text-[11px] text-[#86868B] truncate">
-                                  From: {selectedDraft.replyFrom}
+                                  · From: {selectedDraft.replyFrom}
                                 </span>
                               )}
                             </div>
                             {selectedDraft.replySnippet && (
-                              <p className="text-xs text-emerald-950 dark:text-emerald-200 italic">
+                              <p className="text-xs text-[#1D1D1F] dark:text-[#F5F5F7] italic">
                                 &ldquo;{selectedDraft.replySnippet}&rdquo;
                               </p>
                             )}
@@ -3687,7 +4289,7 @@ export default function App() {
                               }
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-full inline-flex items-center gap-1 shadow-xs"
+                              className="px-3 py-1 text-xs font-medium text-white bg-[#248A3D] hover:bg-[#1E7534] dark:bg-[#30D158] dark:text-[#000000] rounded-full inline-flex items-center gap-1"
                             >
                               <span>Reply in Gmail</span>
                               <ExternalLink className="w-3 h-3" />
@@ -3698,9 +4300,9 @@ export default function App() {
 
                       {/* Scheduled 7-Day Follow-Up Task Banner */}
                       {selectedDraft.followUpDueAt && (
-                        <div className="px-5 py-2.5 bg-amber-500/10 dark:bg-amber-400/15 border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
+                        <div className="px-5 py-2.5 bg-[#FF9F0A]/[0.08] dark:bg-[#FF9F0A]/[0.14] border-b border-[#FF9F0A]/25 flex flex-wrap items-center justify-between gap-3 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
                           <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold inline-flex items-center gap-1 shrink-0">
+                            <span className="text-[#B25000] dark:text-[#FF9F0A] font-semibold inline-flex items-center gap-1 shrink-0">
                               <Clock className="w-3.5 h-3.5" />
                               <span>7-Day Follow-Up Task · Due {selectedDraft.followUpDueAt}</span>
                             </span>
@@ -3712,10 +4314,25 @@ export default function App() {
                                 handleUpdateFollowUpNote(selectedDraft.id, e.target.value)
                               }
                               placeholder="Add follow-up reminder note..."
-                              className="flex-1 min-w-[200px] px-2.5 py-1 text-xs bg-white/80 dark:bg-[#1C1C1E]/80 text-[#1D1D1F] dark:text-white border border-amber-500/30 rounded-lg focus:outline-none focus:border-[#0071E3]"
+                              className="flex-1 min-w-[200px] px-2.5 py-1 text-xs bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.12] rounded-lg focus:outline-none focus:border-[#0071E3]"
                             />
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
+                            <a
+                              href={buildGoogleCalendarReminderUrl({
+                                title: `Follow-Up: ${selectedDraft.company} — ${selectedDraft.recipientName} (${selectedDraft.role})`,
+                                details: `${selectedDraft.followUpNote || 'Send 7-day value-add bump'}\n\nRecipient: ${selectedDraft.toEmail}\nSubject: ${selectedDraft.subject}`,
+                                daysFromNow: 7,
+                                durationMinutes: 15
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] rounded-full hover:underline inline-flex items-center gap-1"
+                              title="Add 7-Day Follow-Up Reminder to Google Calendar"
+                            >
+                              <span>+ Google Calendar</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
                             {templates.some((t) => t.id === 'tpl-polite-followup') &&
                               selectedDraft.templateId !== 'tpl-polite-followup' && (
                                 <button
@@ -3726,7 +4343,7 @@ export default function App() {
                                       'tpl-polite-followup'
                                     )
                                   }
-                                  className="px-2.5 py-1 text-xs font-semibold text-[#0071E3] dark:text-[#0A84FF] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] rounded-full hover:underline cursor-pointer"
+                                  className="px-2.5 py-1 text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.12] rounded-full hover:underline cursor-pointer"
                                 >
                                   Load 7d Follow-Up Template
                                 </button>
@@ -3767,54 +4384,57 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* Resume Health Score (0-100) & Profile Tailoring Analyzer Drawer */}
+                      {/* Apple Resume Health Score (0-100) & Profile Tailoring Analyzer Drawer */}
                       {showResumeHealthDrawer && resumeHealth && (
-                        <div className="px-5 py-4 bg-gradient-to-br from-emerald-500/[0.06] via-indigo-500/[0.05] to-amber-500/[0.06] dark:from-emerald-500/[0.12] dark:via-indigo-500/[0.1] dark:to-amber-500/[0.08] border-b border-black/[0.08] dark:border-white/[0.1] space-y-3.5">
-                          {/* Top Row: Score Gauge, Detected Role Archetype & 1-Click Auto-Tailor */}
+                        <div className="px-5 py-4 bg-[#F5F5F7]/70 dark:bg-[#2C2C2E]/35 border-b border-black/[0.08] dark:border-white/[0.1] space-y-3.5">
+                          {/* Top Row: Score Readout, Detected Role Archetype & 1-Click Auto-Tailor */}
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                             <div className="flex items-center gap-3.5">
-                              {/* Circular / Squircle Score Badge */}
+                              {/* Apple Squircle Tabular Score Badge */}
                               <div
-                                className={`w-14 h-14 rounded-2xl flex flex-col items-center justify-center font-mono shrink-0 text-white shadow-sm ${
+                                className={`w-13 h-13 rounded-2xl border flex flex-col items-center justify-center font-mono shrink-0 ${
                                   resumeHealth.score >= 85
-                                    ? 'bg-gradient-to-br from-emerald-500 to-teal-600'
+                                    ? 'bg-[#34C759]/15 border-[#34C759]/35 text-[#248A3D] dark:text-[#30D158]'
                                     : resumeHealth.score >= 65
-                                    ? 'bg-gradient-to-br from-amber-500 to-orange-500'
-                                    : 'bg-gradient-to-br from-rose-500 to-pink-600'
+                                    ? 'bg-[#FF9F0A]/15 border-[#FF9F0A]/35 text-[#B25000] dark:text-[#FF9F0A]'
+                                    : 'bg-[#FF3B30]/15 border-[#FF3B30]/35 text-[#D70015] dark:text-[#FF453A]'
                                 }`}
                               >
-                                <span className="text-lg font-extrabold leading-none tabular-nums">
+                                <span className="text-lg font-bold leading-none tabular-nums">
                                   {resumeHealth.score}
                                 </span>
-                                <span className="text-[9px] font-semibold uppercase tracking-wider opacity-90 mt-0.5">
+                                <span className="text-[9px] font-medium uppercase tracking-wider opacity-80 mt-0.5">
                                   / 100
                                 </span>
                               </div>
 
                               <div className="space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-xs font-bold text-[#1D1D1F] dark:text-white">
+                                  <span className="text-xs font-semibold text-[#1D1D1F] dark:text-white">
                                     Resume Health &amp; Stack Fit for {selectedDraft.role}
                                   </span>
+                                  <span aria-hidden="true" className="text-[#86868B]">
+                                    ·
+                                  </span>
                                   <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    className={`text-xs font-semibold ${
                                       resumeHealth.score >= 85
-                                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                                        ? 'text-[#248A3D] dark:text-[#30D158]'
                                         : resumeHealth.score >= 65
-                                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                                        : 'bg-rose-500/20 text-rose-800 dark:text-rose-300'
+                                        ? 'text-[#B25000] dark:text-[#FF9F0A]'
+                                        : 'text-[#D70015] dark:text-[#FF453A]'
                                     }`}
                                   >
                                     {resumeHealth.gradeLabel}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                                <p className="text-[11px] text-[#86868B]">
                                   Target Archetype:{' '}
-                                  <strong className="text-[#1D1D1F] dark:text-white">
+                                  <strong className="text-[#1D1D1F] dark:text-white font-medium">
                                     {resumeHealth.detectedArchetypeLabel}
                                   </strong>{' '}
                                   · Active CV:{' '}
-                                  <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">
+                                  <span className="font-mono text-[10px] text-[#0071E3] dark:text-[#0A84FF]">
                                     {studentProfile.resumeUrl.split('/').pop() || 'No URL'}
                                   </span>
                                 </p>
@@ -3826,17 +4446,17 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={handleAutoTailorProfileToSelected}
-                                  className="px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 rounded-full shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                   title="Automatically switch to the best role track, add missing keywords, and tailor your Resume URL slug for this company"
                                 >
                                   <Sparkles className="w-3.5 h-3.5" />
-                                  <span>1-Click Auto-Tailor Profile for {selectedDraft.company}</span>
+                                  <span>Auto-Tailor Profile for {selectedDraft.company}</span>
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => setShowProfileDrawer((prev) => !prev)}
-                                className="px-3 py-1.5 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-full hover:bg-[#F5F5F7] cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-full hover:bg-[#F5F5F7] dark:hover:bg-[#2C2C2E] cursor-pointer"
                               >
                                 Edit Profile Vault
                               </button>
@@ -3845,18 +4465,18 @@ export default function App() {
 
                           {/* 3 Sub-Score Progress Bars */}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                            <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                            <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                                <span className="font-medium text-[#1D1D1F] dark:text-white">
                                   1. Resume Link Hygiene
                                 </span>
-                                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                <span className="font-mono tabular-nums font-semibold text-[#1D1D1F] dark:text-white">
                                   {resumeHealth.resumeLinkScore}/30
                                 </span>
                               </div>
                               <div className="w-full h-1.5 bg-black/[0.06] dark:bg-white/[0.1] rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-gradient-to-r from-indigo-500 to-cyan-500 rounded-full transition-all duration-300"
+                                  className="h-full bg-[#0071E3] dark:bg-[#0A84FF] rounded-full transition-all duration-300"
                                   style={{
                                     width: `${Math.round((resumeHealth.resumeLinkScore / 30) * 100)}%`
                                   }}
@@ -3864,18 +4484,18 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                            <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                                <span className="font-medium text-[#1D1D1F] dark:text-white">
                                   2. Tech Stack &amp; Role Match
                                 </span>
-                                <span className="font-mono font-bold text-fuchsia-600 dark:text-fuchsia-400">
+                                <span className="font-mono tabular-nums font-semibold text-[#1D1D1F] dark:text-white">
                                   {resumeHealth.skillMatchScore}/45
                                 </span>
                               </div>
                               <div className="w-full h-1.5 bg-black/[0.06] dark:bg-white/[0.1] rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full transition-all duration-300"
+                                  className="h-full bg-[#0071E3] dark:bg-[#0A84FF] rounded-full transition-all duration-300"
                                   style={{
                                     width: `${Math.round((resumeHealth.skillMatchScore / 45) * 100)}%`
                                   }}
@@ -3883,18 +4503,18 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="p-2.5 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                            <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                                <span className="font-medium text-[#1D1D1F] dark:text-white">
                                   3. Pitch &amp; Impact Proof
                                 </span>
-                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                <span className="font-mono tabular-nums font-semibold text-[#1D1D1F] dark:text-white">
                                   {resumeHealth.impactScore}/25
                                 </span>
                               </div>
                               <div className="w-full h-1.5 bg-black/[0.06] dark:bg-white/[0.1] rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-300"
+                                  className="h-full bg-[#34C759] dark:bg-[#30D158] rounded-full transition-all duration-300"
                                   style={{
                                     width: `${Math.round((resumeHealth.impactScore / 25) * 100)}%`
                                   }}
@@ -3904,9 +4524,9 @@ export default function App() {
                           </div>
 
                           {/* Matched vs Missing Role Keywords (1-Click Add to studentProfile.topSkills) */}
-                          <div className="p-3 rounded-xl bg-white/90 dark:bg-[#1C1C1E]/90 border border-black/[0.06] dark:border-white/[0.08] space-y-2 text-xs">
+                          <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-2 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-bold text-[#1D1D1F] dark:text-white">
+                              <span className="text-[11px] font-semibold text-[#1D1D1F] dark:text-white">
                                 Role Keyword Coverage ({resumeHealth.matchedSkills.length} matched ·{' '}
                                 {resumeHealth.missingSkills.length} recommended to add):
                               </span>
@@ -3916,7 +4536,7 @@ export default function App() {
                                   onClick={() =>
                                     handleAddSkillsToProfile(resumeHealth.missingSkills)
                                   }
-                                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                  className="text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
                                 >
                                   + Add All {resumeHealth.missingSkills.length} Missing Keywords to Profile
                                 </button>
@@ -3927,7 +4547,7 @@ export default function App() {
                               {resumeHealth.matchedSkills.map((sk) => (
                                 <span
                                   key={sk}
-                                  className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 inline-flex items-center gap-1"
+                                  className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#34C759]/12 text-[#248A3D] dark:text-[#30D158] inline-flex items-center gap-1"
                                 >
                                   <Check className="w-3 h-3" />
                                   <span>{sk}</span>
@@ -3938,14 +4558,121 @@ export default function App() {
                                   key={sk}
                                   type="button"
                                   onClick={() => handleAddSkillsToProfile([sk])}
-                                  className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#F5F5F7] dark:bg-[#2C2C2E] hover:bg-[#E8E8ED] dark:hover:bg-[#3A3A3C] text-[#1D1D1F] dark:text-[#F5F5F7] border border-black/[0.08] dark:border-white/[0.1] inline-flex items-center gap-1 transition-colors cursor-pointer"
                                   title={`Click to add "${sk}" to your studentProfile.topSkills`}
                                 >
-                                  <Plus className="w-3 h-3" />
+                                  <Plus className="w-3 h-3 text-[#0071E3] dark:text-[#0A84FF]" />
                                   <span>Add {sk}</span>
                                 </button>
                               ))}
                             </div>
+
+                            {/* Live Paste-a-Job-Description (JD) Matcher */}
+                            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                              <div className="flex items-center justify-between">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowJdMatcherInput((prev) => !prev)}
+                                  className="text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span>
+                                    {selectedDraft.customJobDescription
+                                      ? 'Edit Pasted Job Description (JD) for Live Keyword Match'
+                                      : '+ Paste LinkedIn / Careers Job Description (JD) to Match'}
+                                  </span>
+                                  {showJdMatcherInput ? (
+                                    <ChevronUp className="w-3 h-3" />
+                                  ) : (
+                                    <ChevronDown className="w-3 h-3" />
+                                  )}
+                                </button>
+                                {selectedDraft.customJobDescription && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'customJobDescription',
+                                        ''
+                                      )
+                                    }
+                                    className="text-[11px] text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+                                  >
+                                    Clear JD
+                                  </button>
+                                )}
+                              </div>
+                              {showJdMatcherInput && (
+                                <textarea
+                                  rows={3}
+                                  value={selectedDraft.customJobDescription || ''}
+                                  onChange={(e) =>
+                                    handleUpdateDraftField(
+                                      selectedDraft.id,
+                                      'customJobDescription',
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder="Paste the full LinkedIn or company careers Job Description here (e.g. SQL, Product Strategy, GTM, DCF, Valuation, Kafka, React...) to recalculate your live Resume Health Score & missing keywords..."
+                                  className="mt-2 w-full p-2.5 text-xs bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:border-[#0071E3]"
+                                />
+                              )}
+                            </div>
+
+                            {/* ATS STAR / Google-XYZ Impact Bullet Quantifier */}
+                            {starXyzRewritesForSelected.length > 0 && (
+                              <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
+                                <div className="flex items-center justify-between">
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowStarBulletRewriter((prev) => !prev)}
+                                    className="text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Sparkles className="w-3 h-3" />
+                                    <span>
+                                      Quantify Your Project Hook ({'{{MatchedProject}}'}) with Google-XYZ / McKinsey-STAR Formulas
+                                    </span>
+                                    {showStarBulletRewriter ? (
+                                      <ChevronUp className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </div>
+
+                                {showStarBulletRewriter && (
+                                  <div className="mt-2 grid grid-cols-1 gap-1.5">
+                                    {starXyzRewritesForSelected.map((rw) => (
+                                      <div
+                                        key={rw.id}
+                                        className="p-2.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                      >
+                                        <div className="space-y-0.5">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
+                                            {rw.formulaLabel}
+                                          </div>
+                                          <p className="text-[11px] text-[#1D1D1F] dark:text-[#F5F5F7]">
+                                            &ldquo;...I {rw.rewrittenPainPoint}.&rdquo;
+                                          </p>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleApplyQuantifiedBullet(
+                                              rw.rewrittenPainPoint,
+                                              rw.formulaLabel
+                                            )
+                                          }
+                                          className="px-3 py-1 text-[11px] font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-full shrink-0 cursor-pointer"
+                                        >
+                                          Apply Bullet
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
 
                           {/* Actionable Improvement Tips List */}
@@ -3953,23 +4680,17 @@ export default function App() {
                             {resumeHealth.tips.map((tip) => (
                               <div
                                 key={tip.id}
-                                className={`p-3 rounded-xl border flex flex-col justify-between gap-2 ${
-                                  tip.severity === 'high'
-                                    ? 'bg-rose-50/90 dark:bg-rose-950/25 border-rose-500/30'
-                                    : tip.severity === 'medium'
-                                    ? 'bg-amber-50/90 dark:bg-amber-950/25 border-amber-500/30'
-                                    : 'bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-500/25'
-                                }`}
+                                className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col justify-between gap-2.5"
                               >
                                 <div className="space-y-1">
                                   <div className="flex items-center justify-between gap-1.5">
                                     <span
-                                      className={`text-[10px] font-bold uppercase tracking-wider ${
+                                      className={`text-[10px] font-semibold uppercase tracking-wider ${
                                         tip.severity === 'high'
-                                          ? 'text-rose-600 dark:text-rose-400'
+                                          ? 'text-[#D70015] dark:text-[#FF453A]'
                                           : tip.severity === 'medium'
-                                          ? 'text-amber-700 dark:text-amber-400'
-                                          : 'text-emerald-700 dark:text-emerald-400'
+                                          ? 'text-[#B25000] dark:text-[#FF9F0A]'
+                                          : 'text-[#248A3D] dark:text-[#30D158]'
                                       }`}
                                     >
                                       {tip.category === 'resume_link'
@@ -3979,13 +4700,13 @@ export default function App() {
                                         : 'Pitch Alignment'}
                                     </span>
                                     {tip.severity === 'good' && (
-                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-[#34C759] dark:text-[#30D158] shrink-0" />
                                     )}
                                   </div>
-                                  <div className="font-bold text-[#1D1D1F] dark:text-white leading-snug">
+                                  <div className="font-semibold text-[#1D1D1F] dark:text-white leading-snug">
                                     {tip.title}
                                   </div>
-                                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                                  <p className="text-[11px] text-[#86868B] leading-relaxed">
                                     {tip.detail}
                                   </p>
                                 </div>
@@ -3994,7 +4715,7 @@ export default function App() {
                                   <button
                                     type="button"
                                     onClick={() => handleExecuteResumeTipAction(tip)}
-                                    className="w-full mt-1 px-2.5 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#0071E3] to-indigo-600 hover:from-[#0077ED] hover:to-indigo-500 rounded-lg shadow-xs transition-all cursor-pointer text-center"
+                                    className="w-full mt-1 px-2.5 py-1.5 text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] bg-[#0071E3]/[0.08] dark:bg-[#0A84FF]/[0.15] hover:bg-[#0071E3]/[0.14] rounded-lg transition-colors cursor-pointer text-center"
                                   >
                                     {tip.actionLabel}
                                   </button>
@@ -4005,71 +4726,115 @@ export default function App() {
                         </div>
                       )}
 
-                      {/* MBA 3-Slide Case Tear-Down & 12-Minute Coffee Chat Prep Studio Drawer */}
+                      {/* MBA 3-Slide Case Tear-Down, 12-Min Coffee Chat, Case Interview, Live Project & Offer Negotiation Studio Drawer */}
                       {showMbaStudioDrawer &&
                         selectedDraftProspect &&
                         mbaCaseTeardownForSelected &&
-                        coffeeChatKitForSelected && (
-                          <div className="px-5 py-4 bg-gradient-to-br from-indigo-500/[0.07] via-fuchsia-500/[0.06] to-amber-500/[0.06] dark:from-indigo-500/[0.15] dark:via-fuchsia-500/[0.12] dark:to-amber-500/[0.1] border-b border-indigo-500/25 space-y-3">
+                        coffeeChatKitForSelected &&
+                        mbaInterviewKitForSelected &&
+                        offerKitForSelected && (
+                          <div className="px-5 py-4 bg-[#F5F5F7]/70 dark:bg-[#2C2C2E]/35 border-b border-black/[0.08] dark:border-white/[0.1] space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
-                                <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                                <span className="text-xs font-bold text-[#1D1D1F] dark:text-white">
-                                  MBA Placement Studio for {selectedDraft.company} ({selectedDraft.role})
+                                <GraduationCap className="w-4 h-4 text-[#0071E3] dark:text-[#0A84FF]" />
+                                <span className="text-xs font-semibold text-[#1D1D1F] dark:text-white">
+                                  MBA Placement &amp; Conversion Studio for {selectedDraft.company}
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-1 p-0.5 bg-white/80 dark:bg-[#1C1C1E]/80 border border-indigo-500/20 rounded-lg text-xs">
+                              <div className="flex flex-wrap items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[9px] text-xs">
                                 <button
                                   type="button"
                                   onClick={() => setMbaStudioTab('case_teardown')}
-                                  className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                                  className={`px-2.5 py-1 rounded-[7px] font-medium transition-all cursor-pointer ${
                                     mbaStudioTab === 'case_teardown'
-                                      ? 'bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white shadow-xs'
-                                      : 'text-[#64748B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                                   }`}
                                 >
-                                  3-Slide Case Tear-Down
+                                  1. 3-Slide Case Tear-Down
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setMbaStudioTab('coffee_chat')}
-                                  className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
+                                  className={`px-2.5 py-1 rounded-[7px] font-medium transition-all cursor-pointer ${
                                     mbaStudioTab === 'coffee_chat'
-                                      ? 'bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white shadow-xs'
-                                      : 'text-[#64748B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
                                   }`}
                                 >
-                                  12-Min Coffee Chat &amp; Follow-Up
+                                  2. 12-Min Coffee Chat
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMbaStudioTab('case_interview')}
+                                  className={`px-2.5 py-1 rounded-[7px] font-medium transition-all cursor-pointer ${
+                                    mbaStudioTab === 'case_interview'
+                                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                  }`}
+                                >
+                                  3. Case &amp; Guesstimate Prep
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMbaStudioTab('live_project_ppo')}
+                                  className={`px-2.5 py-1 rounded-[7px] font-medium transition-all cursor-pointer ${
+                                    mbaStudioTab === 'live_project_ppo'
+                                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                  }`}
+                                >
+                                  4. 4-Wk Live Project → PPO
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMbaStudioTab('offer_negotiation')}
+                                  className={`px-2.5 py-1 rounded-[7px] font-medium transition-all cursor-pointer ${
+                                    mbaStudioTab === 'offer_negotiation'
+                                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                                  }`}
+                                >
+                                  5. Offer, PPO &amp; Fast-Track
                                 </button>
                               </div>
                             </div>
 
-                            {mbaStudioTab === 'case_teardown' ? (
+                            {mbaStudioTab === 'case_teardown' && (
                               <div className="space-y-3">
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
                                   {mbaCaseTeardownForSelected.slides.map((slide) => (
                                     <div
                                       key={slide.slideNumber}
-                                      className="p-3 rounded-xl bg-white/95 dark:bg-[#1C1C1E]/95 border border-indigo-500/20 space-y-1"
+                                      className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1"
                                     >
-                                      <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
                                         {slide.slideNumber}
                                       </div>
-                                      <div className="font-bold text-[#1D1D1F] dark:text-white">
+                                      <div className="font-semibold text-[#1D1D1F] dark:text-white">
                                         {slide.title}
                                       </div>
-                                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                                      <p className="text-[11px] text-[#86868B] leading-relaxed">
                                         {slide.bullet}
                                       </p>
                                     </div>
                                   ))}
                                 </div>
                                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                                    Placement Coach Tip: Including a 3-slide executive summary increases Hiring Manager &amp; Partner reply rates by 3.2x.
+                                  <span className="text-[11px] text-[#86868B]">
+                                    Placement Coach Tip: Export this 1-page executive memo and attach it alongside your CV to 3.2x Hiring Manager replies.
                                   </span>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={handleDownloadExecutiveMemo}
+                                      className="px-3 py-1 text-xs font-medium text-[#0071E3] dark:text-[#0A84FF] bg-white dark:bg-[#2C2C2E] border border-[#0071E3]/30 rounded-full inline-flex items-center gap-1 cursor-pointer"
+                                      title="Download a clean 1-Page Printable Executive Case Memo (.HTML / Print to PDF)"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>Download 1-Page Executive Memo (PDF/HTML)</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -4082,7 +4847,7 @@ export default function App() {
                                       className="px-3 py-1 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#2C2C2E] border border-black/[0.1] dark:border-white/[0.12] rounded-full inline-flex items-center gap-1 cursor-pointer"
                                     >
                                       {copiedKey === 'mba-teardown' ? (
-                                        <Check className="w-3 h-3 text-emerald-500" />
+                                        <Check className="w-3 h-3 text-[#34C759]" />
                                       ) : (
                                         <Copy className="w-3 h-3" />
                                       )}
@@ -4098,36 +4863,52 @@ export default function App() {
                                             mbaCaseTeardownForSelected.injectableSummary
                                           }`
                                         );
-                                        triggerCelebration('+35 XP · 3-Slide Case Summary Added!');
+                                        triggerCelebration('+35 XP · 3-Slide Case Summary Added');
                                         showToast(
                                           `Inserted 3-Slide Case Tear-Down Summary into ${selectedDraft.company} pitch`
                                         );
                                       }}
-                                      className="px-3.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 rounded-full shadow-xs cursor-pointer"
+                                      className="px-3.5 py-1 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors cursor-pointer"
                                     >
                                       + Insert 3-Slide Summary into Email
                                     </button>
                                   </div>
                                 </div>
                               </div>
-                            ) : (
+                            )}
+
+                            {mbaStudioTab === 'coffee_chat' && (
                               <div className="space-y-2.5 text-xs">
-                                <div className="p-3 rounded-xl bg-white/95 dark:bg-[#1C1C1E]/95 border border-indigo-500/20 space-y-1.5">
-                                  <div className="font-bold text-indigo-600 dark:text-indigo-400">
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                                  <div className="font-semibold text-[#1D1D1F] dark:text-white">
                                     3 High-Signal Questions for Your 12-Minute Call with{' '}
                                     {selectedDraft.recipientName} ({selectedDraft.contactTitle}):
                                   </div>
-                                  <ul className="space-y-1 text-[11px] text-[#1D1D1F] dark:text-[#F5F5F7] leading-relaxed">
+                                  <ul className="space-y-1 text-[11px] text-[#86868B] leading-relaxed">
                                     {coffeeChatKitForSelected.questions.map((q, i) => (
                                       <li key={i}>{q}</li>
                                     ))}
                                   </ul>
                                 </div>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                                  <span className="text-[11px] text-[#86868B]">
                                     Done with the coffee chat? Convert the warm conversation into an internal Job ID referral immediately:
                                   </span>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                      href={buildGoogleCalendarReminderUrl({
+                                        title: `12-Min Coffee Chat: ${selectedDraft.recipientName} (${selectedDraft.company})`,
+                                        details: `3 Prepared Questions:\n${coffeeChatKitForSelected.questions.join('\n')}`,
+                                        daysFromNow: 2,
+                                        durationMinutes: 15
+                                      })}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="px-3 py-1 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#2C2C2E] border border-black/[0.1] dark:border-white/[0.12] rounded-full inline-flex items-center gap-1"
+                                    >
+                                      <span>+ Google Calendar Invite</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -4155,12 +4936,12 @@ export default function App() {
                                           'body',
                                           coffeeChatKitForSelected.postCallFollowUpEmail
                                         );
-                                        triggerCelebration('+40 XP · Loaded Post-Coffee-Chat Referral Note!');
+                                        triggerCelebration('+40 XP · Loaded Post-Coffee-Chat Referral Note');
                                         showToast(
                                           `Loaded Post-Coffee-Chat Thank You & Referral Conversion email for ${selectedDraft.recipientName}`
                                         );
                                       }}
-                                      className="px-3.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 rounded-full shadow-xs cursor-pointer"
+                                      className="px-3.5 py-1 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors cursor-pointer"
                                     >
                                       Load Post-Call Referral Conversion Email
                                     </button>
@@ -4168,17 +4949,226 @@ export default function App() {
                                 </div>
                               </div>
                             )}
+
+                            {mbaStudioTab === 'case_interview' && (
+                              <div className="space-y-2.5 text-xs">
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
+                                      60-Second &ldquo;Why Me + Why {selectedDraft.company}&rdquo; Intro Script
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        triggerCopy(
+                                          'elevator-pitch',
+                                          mbaInterviewKitForSelected.elevatorPitch60Sec,
+                                          '60-second elevator pitch'
+                                        )
+                                      }
+                                      className="text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
+                                    >
+                                      Copy Intro Script
+                                    </button>
+                                  </div>
+                                  <p className="text-[11px] text-[#1D1D1F] dark:text-[#F5F5F7] italic leading-relaxed">
+                                    {mbaInterviewKitForSelected.elevatorPitch60Sec}
+                                  </p>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                  {mbaInterviewKitForSelected.casePrompts.map((cp) => (
+                                    <div
+                                      key={cp.type}
+                                      className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5"
+                                    >
+                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#86868B]">
+                                        {cp.type}
+                                      </div>
+                                      <p className="font-semibold text-[#1D1D1F] dark:text-white leading-snug">
+                                        {cp.prompt}
+                                      </p>
+                                      <p className="text-[11px] text-[#86868B] font-mono leading-relaxed">
+                                        <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">MECE Approach:</strong> {cp.meceFramework}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {mbaStudioTab === 'live_project_ppo' && (
+                              <div className="space-y-2.5 text-xs">
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
+                                  <div className="font-semibold text-[#1D1D1F] dark:text-white">
+                                    Why Pitch a 4-Week Semester Live Project to {selectedDraft.company}?
+                                  </div>
+                                  <p className="text-[11px] text-[#86868B] leading-relaxed">
+                                    Off-campus job portals often receive 3,000+ applications per role. Proposing a scoped <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">4-week part-time Live Project (12–15 hrs/week)</strong> to {selectedDraft.recipientName} lets you bypass HR queues, prove execution firsthand, and convert directly into a Summer Internship or Pre-Placement Offer (PPO).
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] text-[#86868B]">
+                                    Ready-to-send 4-week Live Project proposal tailored to {selectedDraft.company}:
+                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        triggerCopy(
+                                          'live-project-pitch',
+                                          mbaInterviewKitForSelected.liveProjectToPpoEmail,
+                                          '4-Week Live Project pitch'
+                                        )
+                                      }
+                                      className="px-3 py-1 text-xs font-medium text-[#1D1D1F] dark:text-white bg-white dark:bg-[#2C2C2E] border border-black/[0.1] dark:border-white/[0.12] rounded-full inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                      <span>Copy Live Project Pitch</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleUpdateDraftField(
+                                          selectedDraft.id,
+                                          'subject',
+                                          `4-Week Live Project proposal for ${selectedDraft.company} (${selectedDraft.role}) — ${studentProfile.fullName}`
+                                        );
+                                        handleUpdateDraftField(
+                                          selectedDraft.id,
+                                          'body',
+                                          mbaInterviewKitForSelected.liveProjectToPpoEmail
+                                        );
+                                        triggerCelebration('+45 XP · Loaded 4-Week Live Project → PPO Pitch');
+                                        showToast(
+                                          `Loaded 4-Week Live Project → PPO pitch for ${selectedDraft.company}`
+                                        );
+                                      }}
+                                      className="px-3.5 py-1 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors cursor-pointer"
+                                    >
+                                      Load 4-Week Live Project → PPO Pitch into Composer
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {mbaStudioTab === 'offer_negotiation' && (
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col justify-between gap-2">
+                                  <div className="space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
+                                      1. Competing-Offer Fast-Track
+                                    </div>
+                                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
+                                      Accelerate Final Round Before Deadline
+                                    </div>
+                                    <p className="text-[11px] text-[#86868B] leading-relaxed">
+                                      Politely notify {selectedDraft.company} that you have an exploding offer deadline so they fast-track your final interview round.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'subject',
+                                        offerKitForSelected.competingOfferFastTrackSubject
+                                      );
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'body',
+                                        offerKitForSelected.competingOfferFastTrackEmail
+                                      );
+                                      triggerCelebration('+40 XP · Loaded Competing-Offer Fast-Track');
+                                      showToast(`Loaded Competing-Offer Fast-Track email for ${selectedDraft.company}`);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-[11px] font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-lg cursor-pointer"
+                                  >
+                                    Load Fast-Track Script
+                                  </button>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col justify-between gap-2">
+                                  <div className="space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#248A3D] dark:text-[#30D158]">
+                                      2. Stipend / CTC Negotiation
+                                    </div>
+                                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
+                                      Data-Backed Compensation Review
+                                    </div>
+                                    <p className="text-[11px] text-[#86868B] leading-relaxed">
+                                      Request a 12–15% base/stipend adjustment or joining bonus anchored to cohort benchmarks and immediate sign-on commitment.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'subject',
+                                        offerKitForSelected.negotiationSubject
+                                      );
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'body',
+                                        offerKitForSelected.negotiationEmail
+                                      );
+                                      triggerCelebration('+50 XP · Loaded Offer Negotiation Script');
+                                      showToast(`Loaded Compensation / Stipend Negotiation email for ${selectedDraft.company}`);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-[11px] font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-lg cursor-pointer"
+                                  >
+                                    Load Negotiation Script
+                                  </button>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] flex flex-col justify-between gap-2">
+                                  <div className="space-y-1">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#B25000] dark:text-[#FF9F0A]">
+                                      3. Day-1 Internship → PPO Charter
+                                    </div>
+                                    <div className="font-semibold text-[#1D1D1F] dark:text-white">
+                                      30-60-90 Day Return Offer Plan
+                                    </div>
+                                    <p className="text-[11px] text-[#86868B] leading-relaxed">
+                                      Lock in written 30-60-90 day success metrics with {selectedDraft.recipientName} so your internship converts into a full-time PPO.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'subject',
+                                        offerKitForSelected.ppoCharterSubject
+                                      );
+                                      handleUpdateDraftField(
+                                        selectedDraft.id,
+                                        'body',
+                                        offerKitForSelected.ppoCharterEmail
+                                      );
+                                      triggerCelebration('+50 XP · Loaded 30-60-90 Day PPO Charter');
+                                      showToast(`Loaded 30-60-90 Day PPO Conversion Charter email for ${selectedDraft.company}`);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-[11px] font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-lg cursor-pointer"
+                                  >
+                                    Load PPO Charter Script
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
 
-                      {/* Companion LinkedIn 300-Character Connection Note Drawer */}
+                      {/* Companion LinkedIn 300-Character Connection Note + Cold-to-Warm Alumni Bridge Finder */}
                       {showLinkedInCompanion && selectedDraftProspect && (
-                        <div className="px-5 py-3 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border-b border-black/[0.06] dark:border-white/[0.08] space-y-2">
+                        <div className="px-5 py-3 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border-b border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
                               <MessageSquareText className="w-3.5 h-3.5 text-[#0071E3] dark:text-[#0A84FF]" />
                               <span className="font-semibold text-[#1D1D1F] dark:text-white">
-                                Companion LinkedIn Connection Note for {selectedDraft.recipientName}
+                                Companion LinkedIn Connection Note &amp; Warm Alumni Bridge for {selectedDraft.company}
                               </span>
                               <span className="font-mono text-[11px] text-[#86868B] tabular-nums">
                                 ({linkedInNoteForSelected.length}/300 chars)
@@ -4206,6 +5196,29 @@ export default function App() {
                           <p className="text-xs text-[#1D1D1F] dark:text-[#F5F5F7] bg-white dark:bg-[#1C1C1E] p-3 rounded-xl border border-black/[0.06] dark:border-white/[0.08] font-mono leading-relaxed">
                             {linkedInNoteForSelected}
                           </p>
+                          {warmBridgeLinksForSelected.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                              {warmBridgeLinksForSelected.map((bridge) => (
+                                <a
+                                  key={bridge.id}
+                                  href={bridge.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-2.5 rounded-xl bg-white dark:bg-[#1C1C1E] hover:border-[#0071E3] border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 text-xs transition-colors"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-[#0071E3] dark:text-[#0A84FF] truncate">
+                                      {bridge.label}
+                                    </div>
+                                    <div className="text-[10px] text-[#86868B] truncate">
+                                      {bridge.subtitle}
+                                    </div>
+                                  </div>
+                                  <ExternalLink className="w-3.5 h-3.5 text-[#86868B] shrink-0" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -4215,20 +5228,20 @@ export default function App() {
                         deliverability.spamTriggersFound.length > 0 ||
                         deliverability.missingSheetFields.length > 0 ||
                         !deliverability.hasResumeReference) && (
-                        <div className="px-5 py-3 bg-amber-50/90 dark:bg-amber-950/35 border-b border-amber-200 dark:border-amber-800/70 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-                          <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="px-5 py-3 bg-[#FF9F0A]/[0.08] dark:bg-[#FF9F0A]/[0.14] border-b border-[#FF9F0A]/25 flex items-start gap-2.5 text-xs text-[#1D1D1F] dark:text-[#F5F5F7]">
+                          <AlertCircle className="w-4 h-4 text-[#B25000] dark:text-[#FF9F0A] shrink-0 mt-0.5" />
                           <div className="space-y-1">
-                            <div className="font-semibold">
+                            <div className="font-semibold text-[#B25000] dark:text-[#FF9F0A]">
                               Off-Campus Application Readiness Check
                             </div>
-                            <ul className="space-y-0.5 text-amber-800 dark:text-amber-300">
+                            <ul className="space-y-0.5 text-[#86868B]">
                               {!deliverability.hasResumeReference && (
                                 <li>
                                   No Resume link detected in body — click{' '}
                                   <button
                                     type="button"
                                     onClick={() => handleInsertDraftSnippet('resume')}
-                                    className="font-semibold underline cursor-pointer"
+                                    className="font-semibold text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
                                   >
                                     + Insert Resume Link
                                   </button>{' '}
@@ -4238,7 +5251,7 @@ export default function App() {
                               {deliverability.unmergedTagsFound.length > 0 && (
                                 <li>
                                   Unmerged template variables detected:{' '}
-                                  <span className="font-mono font-semibold">
+                                  <span className="font-mono font-semibold text-[#1D1D1F] dark:text-white">
                                     {deliverability.unmergedTagsFound.join(', ')}
                                   </span>
                                 </li>
@@ -4272,7 +5285,7 @@ export default function App() {
 
                       {/* Collapsible Target Row & Student Snippet Injector Bar */}
                       {selectedDraftProspect && (
-                        <div className="border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F5F5F7]/40 dark:bg-[#2C2C2E]/25 px-5 py-2.5 space-y-2">
+                        <div className="border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F5F5F7]/50 dark:bg-[#2C2C2E]/25 px-5 py-2.5 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <button
                               type="button"
@@ -4291,7 +5304,7 @@ export default function App() {
                               )}
                             </button>
 
-                            {/* Quick 1-Click Student & MBA Snippet Injectors */}
+                            {/* Quick 1-Click Apple Snippet Injectors */}
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                               <span className="text-[#86868B]">Insert:</span>
                               <button
@@ -4304,35 +5317,43 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => handleInsertDraftSnippet('coffee_chat')}
-                                className="px-2.5 py-0.5 font-semibold text-violet-700 dark:text-violet-300 bg-violet-500/15 hover:bg-violet-500/25 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 + 12-Min Coffee Chat
                               </button>
                               <button
                                 type="button"
+                                onClick={() => handleInsertDraftSnippet('slots')}
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                title="Insert real upcoming afternoon time slots for a 12-minute coffee chat"
+                              >
+                                + Availability Slots
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleInsertDraftSnippet('case_deck')}
-                                className="px-2.5 py-0.5 font-semibold text-fuchsia-700 dark:text-fuchsia-300 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 + Case Tear-Down Deck
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleInsertDraftSnippet('blurb')}
-                                className="px-2.5 py-0.5 font-medium text-[#248A3D] dark:text-[#30D158] bg-[#34C759]/15 hover:bg-[#34C759]/25 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 + 3rd-Person Blurb
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleInsertDraftSnippet('github')}
-                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 + GitHub/Portfolio
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleInsertDraftSnippet('noc')}
-                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 + 6M Intern NOC
                               </button>
@@ -4634,7 +5655,7 @@ export default function App() {
                                   <button
                                     type="button"
                                     onClick={() => setShowSubjectVariants((prev) => !prev)}
-                                    className="px-2 py-0.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                    className="px-2 py-0.5 text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] bg-[#0071E3]/10 hover:bg-[#0071E3]/15 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     title="Swap between 4 proven high-open-rate subject lines for this company"
                                   >
                                     <Sparkles className="w-3 h-3" />
@@ -4689,9 +5710,9 @@ export default function App() {
                                           setShowSubjectVariants(false);
                                           showToast(`Applied "${variant.label}" subject line`);
                                         }}
-                                        className="px-2.5 py-1.5 text-left bg-white dark:bg-[#1C1C1E] hover:border-indigo-500 border border-black/[0.06] dark:border-white/[0.08] rounded-lg space-y-0.5 cursor-pointer"
+                                        className="px-2.5 py-1.5 text-left bg-white dark:bg-[#1C1C1E] hover:border-[#0071E3] border border-black/[0.06] dark:border-white/[0.08] rounded-lg space-y-0.5 cursor-pointer"
                                       >
-                                        <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
                                           {variant.label}
                                         </div>
                                         <div className="text-xs font-medium text-[#1D1D1F] dark:text-white truncate">
@@ -4990,22 +6011,48 @@ export default function App() {
           </div>
         )}
 
-        {/* VIEW 4: OFF-CAMPUS APPLICATION TRACKER & BATCH EXPORT */}
+        {/* VIEW 4: OFF-CAMPUS INTERVIEW CONVERSION PIPELINE & APPLICATION TRACKER */}
         {activeTab === 'export' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-black/[0.08] dark:border-white/[0.1]">
               <div>
                 <h1 className="text-2xl font-bold text-[#1D1D1F] dark:text-white tracking-[-0.024em]">
-                  04. Off-Campus Application Tracker &amp; Gmail Sync Hub
+                  04. Interview &amp; Offer Conversion Pipeline + CRM Tracker
                 </h1>
                 <p className="text-sm text-[#86868B] mt-1">
-                  Save individual or batch drafts directly to your Gmail Drafts folder, spin up 7-day follow-up notes, or export your tracker to CSV.
+                  Track every target company from Initial Cold Pitch → 12-Min Coffee Chat → Case/Tech Round → Final HM Round → Signed Internship or PPO Offer.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
+                {/* Apple Segmented View Switcher: Kanban Pipeline vs Table Tracker */}
+                <div className="flex items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] rounded-[9px] text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setTrackerViewMode('pipeline')}
+                    className={`px-3 py-1.5 rounded-[7px] font-medium transition-all cursor-pointer ${
+                      trackerViewMode === 'pipeline'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                        : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                    }`}
+                  >
+                    5-Stage Conversion Kanban
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrackerViewMode('table')}
+                    className={`px-3 py-1.5 rounded-[7px] font-medium transition-all cursor-pointer ${
+                      trackerViewMode === 'table'
+                        ? 'bg-white dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                        : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                    }`}
+                  >
+                    Full Table CRM
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={requestBatchSaveToGmail}
+                  onClick={() => requestBatchSaveToGmail()}
                   disabled={isSavingToGmail}
                   className="px-4 py-2 text-xs font-medium text-white bg-[#0071E3] rounded-full hover:bg-[#0077ED] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
                 >
@@ -5023,7 +6070,105 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden">
+            {trackerViewMode === 'pipeline' && (
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-start">
+                {CONVERSION_PIPELINE_STAGES.map((stage) => {
+                  const stageDrafts = drafts.filter(
+                    (d) => getEffectivePipelineStage(d) === stage.id
+                  );
+                  return (
+                    <div
+                      key={stage.id}
+                      className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl p-3.5 space-y-3"
+                    >
+                      <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-2.5">
+                        <span className="text-xs font-semibold text-[#1D1D1F] dark:text-white">
+                          {stage.label}
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
+                          {stageDrafts.length}
+                        </span>
+                      </div>
+
+                      {/* Stage-specific Conversion Checklist */}
+                      <div className="p-2.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 space-y-1 text-[11px] text-[#86868B]">
+                        <div className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                          Stage Conversion Checklist:
+                        </div>
+                        {stage.checklist.map((item, i) => (
+                          <div key={i} className="flex items-start gap-1.5">
+                            <Check className="w-3 h-3 text-[#34C759] shrink-0 mt-0.5" />
+                            <span>{item}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {stageDrafts.map((d) => (
+                          <div
+                            key={d.id}
+                            className="p-3 rounded-xl bg-[#F5F5F7]/70 dark:bg-[#2C2C2E]/40 border border-black/[0.06] dark:border-white/[0.08] space-y-2 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="font-semibold text-[#1D1D1F] dark:text-white">
+                                  {d.company}
+                                </div>
+                                <div className="text-[11px] text-[#86868B]">
+                                  {d.recipientName} · {d.role}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDraftId(d.id);
+                                  setActiveTab('drafts');
+                                }}
+                                className="text-[11px] font-semibold text-[#0071E3] dark:text-[#0A84FF] hover:underline shrink-0 cursor-pointer"
+                              >
+                                Open
+                              </button>
+                            </div>
+
+                            <input
+                              type="text"
+                              value={d.interviewNotes || ''}
+                              onChange={(e) =>
+                                handleUpdateDraftField(d.id, 'interviewNotes', e.target.value)
+                              }
+                              placeholder="Add interview / coffee chat notes..."
+                              className="w-full px-2 py-1 text-[11px] bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border border-black/[0.06] dark:border-white/[0.08] rounded-lg focus:outline-none focus:border-[#0071E3]"
+                            />
+
+                            <div className="flex items-center justify-between gap-1.5 pt-1">
+                              <select
+                                aria-label={`Move ${d.company} to stage`}
+                                value={getEffectivePipelineStage(d)}
+                                onChange={(e) =>
+                                  handleUpdatePipelineStage(
+                                    d.id,
+                                    e.target.value as ConversionPipelineStage
+                                  )
+                                }
+                                className="w-full px-2 py-1 text-[11px] font-medium bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-lg focus:outline-none focus:border-[#0071E3] cursor-pointer"
+                              >
+                                {CONVERSION_PIPELINE_STAGES.map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    Stage: {st.shortTitle}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className={`bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl overflow-hidden ${trackerViewMode === 'pipeline' ? 'mt-4' : ''}`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
