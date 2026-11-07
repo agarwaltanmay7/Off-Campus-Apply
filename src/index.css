@@ -30,11 +30,47 @@
 .apple-studio-canvas {
   background-color: #F5F5F7;
   color: #1D1D1F;
+  background-image: radial-gradient(circle at 50% 0%, rgba(0, 113, 227, 0.035), transparent 55%);
 }
 
 .dark .apple-studio-canvas {
   background-color: #000000;
   color: #F5F5F7;
+  background-image: radial-gradient(circle at 50% 0%, rgba(10, 132, 255, 0.06), transparent 55%);
+}
+
+/* Authentic Apple macOS Vibrancy & Specular Surface Classes */
+.apple-vibrancy-bar {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.apple-surface-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02), 0 8px 24px -6px rgba(0, 0, 0, 0.035);
+}
+
+.dark .apple-surface-card {
+  background-color: #1C1C1E;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 12px 28px -8px rgba(0, 0, 0, 0.5);
+}
+
+.apple-modal-sheet {
+  background-color: rgba(255, 255, 255, 0.96);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.22), 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.dark .apple-modal-sheet {
+  background-color: rgba(28, 28, 30, 0.94);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 24px 60px -12px rgba(0, 0, 0, 0.72);
 }
 
 /* Subtle macOS scrollbar styling */
