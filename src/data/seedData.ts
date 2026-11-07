@@ -2492,3 +2492,419 @@ export function buildPrintableCaseMemoHtml(
 </html>`;
 }
 
+// ==========================================
+// 1. COMPENSATION & STIPEND BENCHMARK ENGINE
+// ==========================================
+export interface CompensationBenchmark {
+  roleCategory: 'mba_pm' | 'mba_strategy_fo' | 'mba_vc_ib' | 'mba_marketing_fmcg' | 'tech_sde';
+  roleCategoryLabel: string;
+  internStipendMin: number; // in INR thousands / mo (k)
+  internStipendMax: number;
+  internStipendMedian: number;
+  fullTimeCtcMin: number; // in INR Lakhs / annum (L)
+  fullTimeCtcMax: number;
+  fullTimeCtcMedian: number;
+  ppoRatePercent: number; // e.g. 72%
+  typicalBonusPercent: number; // e.g. 15%
+  marketTrendInsight: string;
+}
+
+export const COMPENSATION_BENCHMARKS: Record<string, CompensationBenchmark> = {
+  mba_pm: {
+    roleCategory: 'mba_pm',
+    roleCategoryLabel: 'Product Management (MBA / New Grad)',
+    internStipendMin: 100,
+    internStipendMax: 250,
+    internStipendMedian: 160,
+    fullTimeCtcMin: 22,
+    fullTimeCtcMax: 40,
+    fullTimeCtcMedian: 28,
+    ppoRatePercent: 78,
+    typicalBonusPercent: 20,
+    marketTrendInsight: 'Fintech & AI platforms paying 15-20% premiums for technical PMs with SQL, API & wireframing background.'
+  },
+  mba_strategy_fo: {
+    roleCategory: 'mba_strategy_fo',
+    roleCategoryLabel: 'Founders’ Office, BizOps & Strategy',
+    internStipendMin: 80,
+    internStipendMax: 200,
+    internStipendMedian: 135,
+    fullTimeCtcMin: 18,
+    fullTimeCtcMax: 35,
+    fullTimeCtcMedian: 25,
+    ppoRatePercent: 82,
+    typicalBonusPercent: 15,
+    marketTrendInsight: 'Series A/B startups frequently bundle early equity/ESOP pool grants (0.1–0.4%) with high PPO conversion.'
+  },
+  mba_vc_ib: {
+    roleCategory: 'mba_vc_ib',
+    roleCategoryLabel: 'Venture Capital, PE, IB & Corp Dev',
+    internStipendMin: 120,
+    internStipendMax: 300,
+    internStipendMedian: 180,
+    fullTimeCtcMin: 24,
+    fullTimeCtcMax: 48,
+    fullTimeCtcMedian: 32,
+    ppoRatePercent: 65,
+    typicalBonusPercent: 35,
+    marketTrendInsight: 'Top tier micro-VCs and IB desks value proprietary deal memos, financial models, and network-driven deal sourcing.'
+  },
+  mba_marketing_fmcg: {
+    roleCategory: 'mba_marketing_fmcg',
+    roleCategoryLabel: 'Brand Management, FMCG & Category Growth',
+    internStipendMin: 75,
+    internStipendMax: 180,
+    internStipendMedian: 125,
+    fullTimeCtcMin: 18,
+    fullTimeCtcMax: 30,
+    fullTimeCtcMedian: 23,
+    ppoRatePercent: 85,
+    typicalBonusPercent: 18,
+    marketTrendInsight: 'D2C brands offering performance-based performance marketing and ROAS incentives alongside fixed CTC.'
+  },
+  tech_sde: {
+    roleCategory: 'tech_sde',
+    roleCategoryLabel: 'Software Development Engineer (SDE / Systems)',
+    internStipendMin: 80,
+    internStipendMax: 220,
+    internStipendMedian: 140,
+    fullTimeCtcMin: 16,
+    fullTimeCtcMax: 45,
+    fullTimeCtcMedian: 26,
+    ppoRatePercent: 88,
+    typicalBonusPercent: 12,
+    marketTrendInsight: 'High-throughput systems (Go/Rust/Kafka) and LLM infra commanding top 10% compensation brackets.'
+  }
+};
+
+export function evaluateOfferCompensation(params: {
+  roleCategoryKey: string;
+  isInternship: boolean;
+  offeredAmount: number; // k INR/mo if intern, L INR/yr if FT
+  companyName: string;
+  studentName: string;
+  roleTitle: string;
+}): {
+  percentileLabel: string;
+  benchmarkMedian: number;
+  deltaPercent: number;
+  evaluationNote: string;
+  counterOfferProposalLetter: string;
+} {
+  const bench = COMPENSATION_BENCHMARKS[params.roleCategoryKey] || COMPENSATION_BENCHMARKS.mba_pm;
+  const targetMedian = params.isInternship ? bench.internStipendMedian : bench.fullTimeCtcMedian;
+  const offered = params.offeredAmount;
+  const deltaPercent = Math.round(((offered - targetMedian) / targetMedian) * 100);
+
+  let percentileLabel = 'Market Competitive';
+  if (deltaPercent >= 20) {
+    percentileLabel = 'Top 10% / Premium Tier';
+  } else if (deltaPercent >= 5) {
+    percentileLabel = 'Above Cohort Median';
+  } else if (deltaPercent >= -10) {
+    percentileLabel = 'Within Market Median';
+  } else {
+    percentileLabel = 'Below Market Baseline';
+  }
+
+  const evaluationNote = params.isInternship
+    ? `Cohort median for ${bench.roleCategoryLabel} summer stints is ₹${bench.internStipendMedian}k/mo (Range: ₹${bench.internStipendMin}k–₹${bench.internStipendMax}k/mo). Your offer is ${Math.abs(deltaPercent)}% ${deltaPercent >= 0 ? 'above' : 'below'} median.`
+    : `Cohort median for ${bench.roleCategoryLabel} new grad CTC is ₹${bench.fullTimeCtcMedian}L/yr (Range: ₹${bench.fullTimeCtcMin}L–₹${bench.fullTimeCtcMax}L/yr). Your offer is ${Math.abs(deltaPercent)}% ${deltaPercent >= 0 ? 'above' : 'below'} median.`;
+
+  const suggestedCounter = params.isInternship
+    ? Math.round(Math.max(offered * 1.15, bench.internStipendMedian * 1.1))
+    : +(Math.max(offered * 1.12, bench.fullTimeCtcMedian * 1.08)).toFixed(1);
+
+  const counterOfferProposalLetter = `Dear ${params.companyName} Hiring Team,
+
+Thank you very much for extending the offer to join as ${params.roleTitle}! I am genuinely excited about the team's roadmap and eager to deliver outsized impact from day one.
+
+After reviewing the compensation details and comparing them against my competing conversations and industry benchmarks for ${bench.roleCategoryLabel} roles:
+• Offered: ${params.isInternship ? `₹${offered}k/month stipend` : `₹${offered} LPA Total CTC`}
+• Target Benchmark: ${params.isInternship ? `₹${suggestedCounter}k/month stipend` : `₹${suggestedCounter} LPA`}
+
+Given my prior track record and ability to hit the ground running without onboarding lag, if we could align closer to ${params.isInternship ? `₹${suggestedCounter}k/month` : `₹${suggestedCounter} LPA`}, I would be delighted to sign and formally accept today.
+
+Regardless, I remain deeply enthusiastic about ${params.companyName} and would love to align on this.
+
+Warm regards,
+${params.studentName}`;
+
+  return {
+    percentileLabel,
+    benchmarkMedian: targetMedian,
+    deltaPercent,
+    evaluationNote,
+    counterOfferProposalLetter
+  };
+}
+
+// ==========================================
+// 2. MOCK INTERVIEW DRILL BANK & EVALUATOR
+// ==========================================
+export interface MockDrillQuestion {
+  id: string;
+  category: 'behavioral' | 'product_case' | 'consulting_strategy' | 'technical_systems';
+  categoryLabel: string;
+  question: string;
+  targetSeconds: number;
+  frameworkTip: string;
+  sampleAnswerOutline: string;
+}
+
+export const MOCK_DRILL_BANK: MockDrillQuestion[] = [
+  {
+    id: 'drill-1',
+    category: 'behavioral',
+    categoryLabel: 'Behavioral · High-Stakes Intro',
+    question: 'Walk me through your background and why this company/role is your #1 choice.',
+    targetSeconds: 90,
+    frameworkTip: 'Present → Past (1 key proof-of-work with metric) → Future alignment with company roadmap.',
+    sampleAnswerOutline: '1. Current B-school/engineering status & thesis. 2. Anchor on your strongest project or metric (e.g., cut drop-off by 14%). 3. Explicit reason why their specific product challenge excites you.'
+  },
+  {
+    id: 'drill-2',
+    category: 'behavioral',
+    categoryLabel: 'Behavioral · Conflict & Ownership',
+    question: 'Tell me about a time an initiative you led fell behind schedule or faced stakeholder pushback. How did you resolve it?',
+    targetSeconds: 120,
+    frameworkTip: 'Use STAR: Situation → Task → Action (Root cause analysis & alignment) → Result (Measured impact & lesson).',
+    sampleAnswerOutline: 'Never blame others; focus on how you surfaced the bottleneck early, aligned conflicting priorities via data, and delivered a de-scoped high-impact MVP on time.'
+  },
+  {
+    id: 'drill-3',
+    category: 'product_case',
+    categoryLabel: 'Product Management · Retention & Funnel',
+    question: 'Imagine user checkout drop-offs spiked by 8% over the last 14 days. How would you diagnose and solve this?',
+    targetSeconds: 150,
+    frameworkTip: 'MECE Funnel: Internal vs External → Platform / OS Segmentation → Payment Gateway / Step Level Analysis.',
+    sampleAnswerOutline: '1. Clarify scope (Android vs iOS, UPI vs Card). 2. Internal factors (recent deploy, SDK regression, server latency). 3. External factors (bank downtime, regulatory shifts). 4. Prioritize immediate hotfix + A/B test.'
+  },
+  {
+    id: 'drill-4',
+    category: 'consulting_strategy',
+    categoryLabel: 'Strategy & Ops · Market Entry & Unit Economics',
+    question: 'Should a quick-commerce unicorn expand into high-ticket consumer electronics next quarter? Walk through your decision framework.',
+    targetSeconds: 150,
+    frameworkTip: 'Framework: Strategic Fit (brand & user base) → Unit Economics (Take rate, AOV, RTO/theft risk) → Operational Feasibility (Dark store footprint, capital).',
+    sampleAnswerOutline: 'Evaluate margin upside vs working capital drag. Recommend a pilot with top 5 high-velocity SKUs in tier-1 micro-markets before full network rollout.'
+  },
+  {
+    id: 'drill-5',
+    category: 'technical_systems',
+    categoryLabel: 'Technical / SDE · Architecture & Scaling',
+    question: 'How would you architect a distributed webhook dispatch engine that guarantees at-least-once delivery with zero duplicate executions?',
+    targetSeconds: 120,
+    frameworkTip: 'Idempotency Keys + Distributed Lock (Redis/Zookeeper) + Dead Letter Queue + Exponential Backoff.',
+    sampleAnswerOutline: 'Use SHA256 idempotency key per event, check Redis SETNX before processing, buffer events in Kafka partition, and route failures after 5 retries to DLQ.'
+  }
+];
+
+export interface MockDrillScorecard {
+  overallScore: number; // out of 100
+  structureScore: number; // out of 35
+  metricsScore: number; // out of 35
+  clarityScore: number; // out of 30
+  verdict: string;
+  feedbackNotes: string[];
+}
+
+export function evaluateMockResponse(
+  responseRaw: string,
+  targetQuestion: MockDrillQuestion
+): MockDrillScorecard {
+  const text = responseRaw.trim();
+  const words = text.split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+
+  let structureScore = 15;
+  const lower = text.toLowerCase();
+  if (lower.includes('first') || lower.includes('1.') || lower.includes('initially') || lower.includes('situation')) structureScore += 8;
+  if (lower.includes('second') || lower.includes('2.') || lower.includes('action') || lower.includes('framework')) structureScore += 7;
+  if (lower.includes('result') || lower.includes('metric') || lower.includes('conclusion') || lower.includes('therefore')) structureScore += 5;
+  structureScore = Math.min(35, structureScore);
+
+  let metricsScore = 10;
+  const numbersFound = (text.match(/\b\d+(\.\d+)?(%|x|k|m|l|cr|sec|ms|bps)?\b/gi) || []).length;
+  if (numbersFound >= 3) {
+    metricsScore += 25;
+  } else if (numbersFound >= 1) {
+    metricsScore += 15;
+  }
+  metricsScore = Math.min(35, metricsScore);
+
+  let clarityScore = 12;
+  if (wordCount >= 60 && wordCount <= 280) {
+    clarityScore += 18;
+  } else if (wordCount > 280) {
+    clarityScore += 8;
+  } else if (wordCount >= 25) {
+    clarityScore += 10;
+  }
+  clarityScore = Math.min(30, clarityScore);
+
+  const overallScore = structureScore + metricsScore + clarityScore;
+  let verdict = 'Needs Structuring';
+  if (overallScore >= 85) verdict = 'Offer-Caliber Delivery (Top 5%)';
+  else if (overallScore >= 70) verdict = 'Solid Hire Verdict';
+  else if (overallScore >= 55) verdict = 'Good Base, Needs Hard Metrics';
+
+  const feedbackNotes: string[] = [];
+  if (numbersFound < 2) {
+    feedbackNotes.push('Anchor your answer with at least 1–2 quantifiable metrics (e.g., % conversion lift, latency in ms, revenue impact).');
+  }
+  if (!lower.includes('first') && !lower.includes('1.')) {
+    feedbackNotes.push('State your framework upfront (e.g. "I look at this across 3 pillars: diagnosis, execution, and risk mitigation").');
+  }
+  if (wordCount < 40) {
+    feedbackNotes.push('Your answer is too terse for a senior interview. Expand on your individual contribution.');
+  } else if (wordCount > 300) {
+    feedbackNotes.push('Trim filler words. Interviewers begin tuning out past 2 minutes without interactive pauses.');
+  }
+  if (feedbackNotes.length === 0) {
+    feedbackNotes.push('Outstanding delivery! Natural structure with clear executive takeaways and crisp pacing.');
+  }
+
+  return {
+    overallScore,
+    structureScore,
+    metricsScore,
+    clarityScore,
+    verdict,
+    feedbackNotes
+  };
+}
+
+// ==========================================
+// 3. PRE-INTERVIEW 1-PAGE CHEAT SHEET GENERATOR
+// ==========================================
+export interface PreInterviewCheatSheet {
+  interviewerProfile: {
+    name: string;
+    designation: string;
+    company: string;
+    roleApplied: string;
+    jobId: string;
+  };
+  sixtySecondElevatorScript: string;
+  companyContextBullet: string;
+  threeStrategicQuestionsToAsk: string[];
+  proofOfWorkAnchor: string;
+  redFlagPitfallsToAvoid: string[];
+}
+
+export function generatePreInterviewCheatSheet(
+  row: ProspectRow,
+  student: StudentProfile
+): PreInterviewCheatSheet {
+  const sixtySecondElevatorScript = `"Hi ${row.firstName}, thank you for having me today! I'm ${student.fullName} from ${student.university} (${student.academicHighlight}). My core strength is ${student.topSkills}, and most recently I ${row.painPoint}. I've been tracking how ${row.company} ${row.observation}, which is why I'm thrilled to be interviewing for ${row.role} (${row.jobId})—where I can immediately contribute to your team's execution from week one."`;
+
+  const threeStrategicQuestionsToAsk = [
+    `"Having seen your team ${row.observation}, what is the single biggest bottleneck that keeps you up at night regarding ${row.role}'s mandate for next quarter?"`,
+    `"If I join as ${row.role} (${row.jobId}) and look back 90 days from now, what measurable deliverable would make you say this hire was a home run?"`,
+    `"How does your team at ${row.company} balance rapid experimentation velocity with institutional rigor when rolling out core changes?"`
+  ];
+
+  const redFlagPitfallsToAvoid = [
+    'Do not say "I am a quick learner"—prove it by citing the actual project you built in 2 weeks.',
+    'Do not ask basic questions about the company that are answerable on their homepage.',
+    'Always pause after 60–90 seconds of talking to confirm alignment: "Does that address the core of what you were looking for?"'
+  ];
+
+  return {
+    interviewerProfile: {
+      name: `${row.firstName} ${row.lastName}`,
+      designation: row.contactTitle,
+      company: row.company,
+      roleApplied: row.role,
+      jobId: row.jobId
+    },
+    sixtySecondElevatorScript,
+    companyContextBullet: `Team trigger: ${row.observation}`,
+    threeStrategicQuestionsToAsk,
+    proofOfWorkAnchor: `Matched execution: ${row.painPoint} (${student.topSkills})`,
+    redFlagPitfallsToAvoid
+  };
+}
+
+// ==========================================
+// 4. MULTI-VERSION RESUME VAULT TYPES
+// ==========================================
+export interface ResumeVaultSlot {
+  id: string;
+  trackLabel: string;
+  targetRoleBadge: string;
+  pdfFileName?: string;
+  pdfBase64?: string;
+  pdfSizeKb?: number;
+  uploadedAt?: string;
+  extractedSkills: string[];
+  atsKeywordsMatched: string[];
+  primaryHostedUrl: string;
+}
+
+export const INITIAL_RESUME_VAULT: ResumeVaultSlot[] = [
+  {
+    id: 'vault-pm',
+    trackLabel: 'Product Management & Growth',
+    targetRoleBadge: 'PM & APM Track',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-pm-2026',
+    extractedSkills: ['Product Strategy', 'SQL', 'GTM Strategy', 'A/B Testing', 'Funnel Analytics', 'PRDs'],
+    atsKeywordsMatched: ['User Retention', 'Cohort Analysis', 'Wireframing', 'Roadmapping']
+  },
+  {
+    id: 'vault-strategy',
+    trackLabel: 'Strategy, Consulting & Founders’ Office',
+    targetRoleBadge: 'Strategy & Chief of Staff',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
+    extractedSkills: ['Financial Modeling', 'Unit Economics', 'Market Entry', 'Due Diligence', 'Executive Decks'],
+    atsKeywordsMatched: ['P&L Management', 'EBITDA Optimization', 'Competitive Benchmarking']
+  },
+  {
+    id: 'vault-vc',
+    trackLabel: 'Venture Capital, PE & Corp Dev',
+    targetRoleBadge: 'VC & IB Track',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-vc-ib-2026',
+    extractedSkills: ['DCF & LBO', 'SaaS Metrics', 'Deal Sourcing', 'Valuation', 'Cap Tables'],
+    atsKeywordsMatched: ['LTV/CAC', 'Term Sheets', 'Due Diligence Memo']
+  },
+  {
+    id: 'vault-tech',
+    trackLabel: 'Full-Stack & Systems Engineering',
+    targetRoleBadge: 'SDE / AI Track',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-sde-backend-2026',
+    extractedSkills: ['Go', 'TypeScript', 'Distributed Systems', 'PostgreSQL', 'Redis', 'Kafka'],
+    atsKeywordsMatched: ['Low-Latency', 'Microservices', 'Docker', 'REST/gRPC']
+  }
+];
+
+// ==========================================
+// 5. DAILY PLACEMENT SPRINT & HABIT GAMIFIER
+// ==========================================
+export interface DailyPlacementSprintState {
+  currentStreakDays: number;
+  lastActiveDate: string; // YYYY-MM-DD
+  todayGoals: {
+    pitchesSent: number; // target: 5
+    linkedinNotesCopied: number; // target: 3
+    followupsScheduled: number; // target: 2
+    mockDrillsCompleted: number; // target: 1
+  };
+  totalApplicationsLogged: number;
+  totalInterviewsUnlocked: number;
+}
+
+export const INITIAL_PLACEMENT_SPRINT: DailyPlacementSprintState = {
+  currentStreakDays: 4,
+  lastActiveDate: new Date().toISOString().split('T')[0],
+  todayGoals: {
+    pitchesSent: 2,
+    linkedinNotesCopied: 1,
+    followupsScheduled: 1,
+    mockDrillsCompleted: 0
+  },
+  totalApplicationsLogged: 24,
+  totalInterviewsUnlocked: 5
+};
+
+

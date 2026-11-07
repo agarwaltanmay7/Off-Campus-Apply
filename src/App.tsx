@@ -86,7 +86,19 @@ import {
   generateStarXyzProjectRewrites,
   getOptimalSendWindowForDraft,
   generateOfferAndNegotiationKit,
-  buildPrintableCaseMemoHtml
+  buildPrintableCaseMemoHtml,
+  COMPENSATION_BENCHMARKS,
+  evaluateOfferCompensation,
+  MOCK_DRILL_BANK,
+  MockDrillQuestion,
+  MockDrillScorecard,
+  evaluateMockResponse,
+  PreInterviewCheatSheet,
+  generatePreInterviewCheatSheet,
+  ResumeVaultSlot,
+  INITIAL_RESUME_VAULT,
+  DailyPlacementSprintState,
+  INITIAL_PLACEMENT_SPRINT
 } from './data/seedData';
 import {
   initAuth,
@@ -287,6 +299,61 @@ export default function App() {
   const [trackerViewMode, setTrackerViewMode] = useState<'pipeline' | 'table'>('pipeline');
   const [showSubjectVariants, setShowSubjectVariants] = useState<boolean>(false);
   const [celebrationBadge, setCelebrationBadge] = useState<string | null>(null);
+
+  // New Features: Compensation Calc, Mock Drill, Pre-Interview Cheat Sheet, Resume Vault, Sprint Gamifier
+  const [showCompensationCalcModal, setShowCompensationCalcModal] = useState<boolean>(false);
+  const [showMockDrillModal, setShowMockDrillModal] = useState<boolean>(false);
+  const [showCheatSheetModal, setShowCheatSheetModal] = useState<boolean>(false);
+  const [showSprintModal, setShowSprintModal] = useState<boolean>(false);
+
+  // Compensation Evaluator Form State
+  const [salaryRoleKey, setSalaryRoleKey] = useState<string>('mba_pm');
+  const [salaryOfferedInput, setSalaryOfferedInput] = useState<number>(140);
+  const [salaryIsIntern, setSalaryIsIntern] = useState<boolean>(true);
+
+  // Mock Drill Form & Evaluator State
+  const [mockActiveQuestionId, setMockActiveQuestionId] = useState<string>(MOCK_DRILL_BANK[0].id);
+  const [mockUserAnswer, setMockUserAnswer] = useState<string>('');
+  const [mockScorecard, setMockScorecard] = useState<MockDrillScorecard | null>(null);
+
+  // Multi-Version Resume Vault Slots
+  const [resumeVaultSlots, setResumeVaultSlots] = useState<ResumeVaultSlot[]>(() => {
+    try {
+      const saved = localStorage.getItem('offcampus_resume_vault_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return INITIAL_RESUME_VAULT;
+  });
+
+  // Daily Placement Sprint & Habit Gamifier State
+  const [placementSprint, setPlacementSprint] = useState<DailyPlacementSprintState>(() => {
+    try {
+      const saved = localStorage.getItem('offcampus_sprint_state_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return INITIAL_PLACEMENT_SPRINT;
+  });
+
+  // Sync Resume Vault & Sprint state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('offcampus_resume_vault_v1', JSON.stringify(resumeVaultSlots));
+    } catch {
+      // ignore
+    }
+  }, [resumeVaultSlots]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('offcampus_sprint_state_v1', JSON.stringify(placementSprint));
+    } catch {
+      // ignore
+    }
+  }, [placementSprint]);
 
   const [prospects, setProspects] = useState<ProspectRow[]>(
     () => (Array.isArray(persisted?.prospects) && persisted.prospects.length > 0 ? persisted.prospects : INITIAL_PROSPECTS)
@@ -599,6 +666,36 @@ export default function App() {
     if (!selectedDraftProspect) return null;
     return generateOfferAndNegotiationKit(selectedDraftProspect, studentProfile);
   }, [selectedDraftProspect, studentProfile]);
+
+  const cheatSheetForSelected = useMemo(() => {
+    if (!selectedDraftProspect) return null;
+    return generatePreInterviewCheatSheet(selectedDraftProspect, studentProfile);
+  }, [selectedDraftProspect, studentProfile]);
+
+  const compensationEvaluationResult = useMemo(() => {
+    const compName = selectedDraftProspect?.company || 'Target Company';
+    const rTitle = selectedDraftProspect?.role || 'Target Role';
+    return evaluateOfferCompensation({
+      roleCategoryKey: salaryRoleKey,
+      isInternship: salaryIsIntern,
+      offeredAmount: Number(salaryOfferedInput) || 0,
+      companyName: compName,
+      studentName: studentProfile.fullName,
+      roleTitle: rTitle
+    });
+  }, [
+    salaryRoleKey,
+    salaryIsIntern,
+    salaryOfferedInput,
+    selectedDraftProspect,
+    studentProfile.fullName
+  ]);
+
+  const activeMockDrillQuestion = useMemo(
+    () =>
+      MOCK_DRILL_BANK.find((q) => q.id === mockActiveQuestionId) || MOCK_DRILL_BANK[0],
+    [mockActiveQuestionId]
+  );
 
   const getEffectivePipelineStage = useCallback((d: EmailDraft): ConversionPipelineStage => {
     if (d.pipelineStage) return d.pipelineStage;
@@ -2336,6 +2433,44 @@ export default function App() {
               <Briefcase className="w-3 h-3" />
               <span>Placement Playbook</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowSprintModal(true)}
+              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#FF9F0A]/15 text-[#B25000] dark:text-[#FF9F0A] hover:bg-[#FF9F0A]/25"
+              title="Daily Placement Sprint & Habit Gamifier"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Sprint ({placementSprint.currentStreakDays}d 🔥)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMockDrillModal(true)}
+              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]"
+              title="Mock Interview Practice & Rubric Scorer"
+            >
+              <Keyboard className="w-3 h-3" />
+              <span>Mock Drill</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCompensationCalcModal(true)}
+              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]"
+              title="Salary & Stipend Benchmark Intelligence Calculator"
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              <span>Salary Benchmark</span>
+            </button>
+            {selectedDraftProspect && (
+              <button
+                type="button"
+                onClick={() => setShowCheatSheetModal(true)}
+                className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#0071E3]/15 text-[#0071E3] dark:text-[#0A84FF] hover:bg-[#0071E3]/25"
+                title={`Open 10-Min Pre-Interview Cheat Sheet for ${selectedDraftProspect.company}`}
+              >
+                <FileText className="w-3 h-3" />
+                <span>{selectedDraftProspect.company} Cheat Sheet</span>
+              </button>
+            )}
           </div>
 
           {/* Right: Tabular Outreach Score + Google / Gmail Auth Connection + Command Bar + Theme Switcher */}
@@ -2702,6 +2837,76 @@ export default function App() {
                     }
                     className="w-full px-3 py-1.5 font-mono bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-lg focus:outline-none focus:border-[#0071E3]"
                   />
+                </div>
+              </div>
+
+              {/* Multi-Version Resume Slot Manager with ATS Keywords */}
+              <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-[#1D1D1F] dark:text-white flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-[#0071E3] dark:text-[#0A84FF]" />
+                    <span>Multi-Version Hosted Resume Vault ({resumeVaultSlots.length} Target Tracks)</span>
+                  </div>
+                  <span className="text-[11px] text-[#86868B]">
+                    Active track: <strong className="text-[#0071E3] dark:text-[#0A84FF]">{STUDENT_ROLE_TRACKS.find(t => t.id === activeTrackId)?.label}</strong>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                  {resumeVaultSlots.map((slot) => {
+                    const isActive = studentProfile.resumeUrl === slot.primaryHostedUrl;
+                    return (
+                      <div
+                        key={slot.id}
+                        className={`p-3 rounded-xl border transition-all ${
+                          isActive
+                            ? 'bg-[#0071E3]/[0.06] dark:bg-[#0A84FF]/[0.12] border-[#0071E3]/40 shadow-2xs'
+                            : 'bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border-black/[0.06] dark:border-white/[0.08]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1.5">
+                          <span className="font-semibold text-[#1D1D1F] dark:text-white truncate">
+                            {slot.trackLabel}
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-black/[0.05] dark:bg-white/[0.08] text-[#86868B] shrink-0">
+                            {slot.targetRoleBadge}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#86868B] mb-2 font-mono truncate">
+                          {slot.primaryHostedUrl.split('/').pop()}
+                        </div>
+                        <div className="flex flex-wrap gap-1 mb-2.5">
+                          {slot.extractedSkills.slice(0, 3).map((sk, i) => (
+                            <span
+                              key={i}
+                              className="text-[10px] px-1.5 py-0.2 rounded-xs bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-[#F5F5F7] border border-black/[0.06] dark:border-white/[0.08]"
+                            >
+                              {sk}
+                            </span>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentProfile((p) => ({
+                              ...p,
+                              resumeUrl: slot.primaryHostedUrl,
+                              topSkills: slot.extractedSkills.join(', ')
+                            }));
+                            triggerCelebration(`+25 XP · Switched CV to ${slot.trackLabel}`);
+                            showToast(`Active CV link switched to ${slot.trackLabel}`);
+                          }}
+                          className={`w-full py-1 text-[11px] font-medium rounded-lg transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[#0071E3] text-white font-semibold'
+                              : 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white hover:bg-[#E8E8ED]'
+                          }`}
+                        >
+                          {isActive ? 'Active Resume' : 'Use This Resume'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -6597,6 +6802,660 @@ export default function App() {
                   Regenerate All Drafts
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1. DAILY PLACEMENT SPRINT & HABIT GAMIFIER MODAL */}
+      {showSprintModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-[#FF9F0A]/15 text-[#B25000] dark:text-[#FF9F0A]">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white">
+                    Daily Placement Sprint &amp; Habit Gamifier
+                  </h2>
+                  <p className="text-xs text-[#86868B]">
+                    Consistency is 90% of off-campus success. Hit your targets every day.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSprintModal(false)}
+                className="text-xs font-semibold text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+
+            {/* Streak & Velocity Banner */}
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="p-3 bg-[#FF9F0A]/10 border border-[#FF9F0A]/20 rounded-xl">
+                <div className="text-2xl font-bold font-mono text-[#B25000] dark:text-[#FF9F0A] tabular-nums">
+                  {placementSprint.currentStreakDays} Days
+                </div>
+                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Active Sprint Streak 🔥</div>
+              </div>
+              <div className="p-3 bg-[#0071E3]/10 border border-[#0071E3]/20 rounded-xl">
+                <div className="text-2xl font-bold font-mono text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
+                  {placementSprint.totalApplicationsLogged}
+                </div>
+                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Total Off-Campus Pitches</div>
+              </div>
+              <div className="p-3 bg-[#34C759]/10 border border-[#34C759]/20 rounded-xl">
+                <div className="text-2xl font-bold font-mono text-[#248A3D] dark:text-[#30D158] tabular-nums">
+                  {placementSprint.totalInterviewsUnlocked}
+                </div>
+                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Interviews Unlocked 🎉</div>
+              </div>
+            </div>
+
+            {/* Today's Rule of 5 Checklist */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-[#1D1D1F] dark:text-white flex items-center justify-between">
+                <span>Today&apos;s High-Impact Targets (Rule of 5)</span>
+                <span className="font-mono text-[11px] text-[#0071E3] dark:text-[#0A84FF]">
+                  {placementSprint.todayGoals.pitchesSent +
+                    placementSprint.todayGoals.linkedinNotesCopied +
+                    placementSprint.todayGoals.followupsScheduled +
+                    placementSprint.todayGoals.mockDrillsCompleted}{' '}
+                  / 11 Actions
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <MailPlus className="w-4 h-4 text-[#0071E3]" />
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F] dark:text-white">5 Tailored Email Pitches Sent</span>
+                      <p className="text-[11px] text-[#86868B]">Target high-conviction VPs and hiring managers</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                      {placementSprint.todayGoals.pitchesSent}/5
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlacementSprint((s) => ({
+                          ...s,
+                          todayGoals: { ...s.todayGoals, pitchesSent: Math.min(5, s.todayGoals.pitchesSent + 1) },
+                          totalApplicationsLogged: s.totalApplicationsLogged + 1
+                        }));
+                        triggerCelebration('+25 XP · Sprint Pitch Logged!');
+                      }}
+                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                    >
+                      +1
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <MessageSquareText className="w-4 h-4 text-[#0A84FF]" />
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F] dark:text-white">3 LinkedIn Companion Notes</span>
+                      <p className="text-[11px] text-[#86868B]">Send with personalized &lt;300 char connection notes</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                      {placementSprint.todayGoals.linkedinNotesCopied}/3
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlacementSprint((s) => ({
+                          ...s,
+                          todayGoals: { ...s.todayGoals, linkedinNotesCopied: Math.min(3, s.todayGoals.linkedinNotesCopied + 1) }
+                        }));
+                        triggerCelebration('+20 XP · Connection Note Sent!');
+                      }}
+                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                    >
+                      +1
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#B25000] dark:text-[#FF9F0A]" />
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F] dark:text-white">2 Follow-Up Bumps Scheduled</span>
+                      <p className="text-[11px] text-[#86868B]">Schedule Day-4 or Day-7 value bumps on sent threads</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                      {placementSprint.todayGoals.followupsScheduled}/2
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlacementSprint((s) => ({
+                          ...s,
+                          todayGoals: { ...s.todayGoals, followupsScheduled: Math.min(2, s.todayGoals.followupsScheduled + 1) }
+                        }));
+                        triggerCelebration('+20 XP · Follow-Up Bump Scheduled!');
+                      }}
+                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                    >
+                      +1
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Keyboard className="w-4 h-4 text-[#34C759]" />
+                    <div>
+                      <span className="font-semibold text-[#1D1D1F] dark:text-white">1 Mock Interview Drill Completed</span>
+                      <p className="text-[11px] text-[#86868B]">Practice 90s response and get rubric score</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                      {placementSprint.todayGoals.mockDrillsCompleted}/1
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSprintModal(false);
+                        setShowMockDrillModal(true);
+                      }}
+                      className="px-2.5 py-0.5 text-[11px] bg-[#34C759] text-white rounded-md cursor-pointer"
+                    >
+                      Practice
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPlacementSprint((s) => ({
+                    ...s,
+                    currentStreakDays: s.currentStreakDays + 1,
+                    todayGoals: {
+                      pitchesSent: 0,
+                      linkedinNotesCopied: 0,
+                      followupsScheduled: 0,
+                      mockDrillsCompleted: 0
+                    }
+                  }));
+                  triggerCelebration(`🔥 Streak Advanced to ${placementSprint.currentStreakDays + 1} Days!`);
+                  showToast('Advanced sprint streak to next day');
+                }}
+                className="text-xs text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
+              >
+                + Advance Day &amp; Increment Streak
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSprintModal(false)}
+                className="px-4 py-1.5 text-xs font-medium text-white bg-[#0071E3] rounded-full hover:bg-[#0077ED] cursor-pointer"
+              >
+                Save &amp; Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. INTERACTIVE MOCK INTERVIEW & CASE PREP SIMULATOR MODAL */}
+      {showMockDrillModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF]">
+                  <Keyboard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white">
+                    Live Case &amp; Interview Mock Drill Studio
+                  </h2>
+                  <p className="text-xs text-[#86868B]">
+                    Timed high-stakes practice with instant rubric scoring on Structure, Metrics &amp; Clarity.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMockDrillModal(false)}
+                className="text-xs font-semibold text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Question Selector Tabs */}
+            <div className="flex flex-wrap gap-1.5 p-1 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-xl text-xs">
+              {MOCK_DRILL_BANK.map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    setMockActiveQuestionId(q.id);
+                    setMockScorecard(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
+                    mockActiveQuestionId === q.id
+                      ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                      : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white'
+                  }`}
+                >
+                  {q.categoryLabel.split('·')[0].trim()}
+                </button>
+              ))}
+            </div>
+
+            {/* Active Question Prompt Card */}
+            <div className="p-4 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
+                  {activeMockDrillQuestion.categoryLabel}
+                </span>
+                <span className="font-mono text-[#86868B] tabular-nums">
+                  Target Time: {activeMockDrillQuestion.targetSeconds}s
+                </span>
+              </div>
+              <div className="text-sm font-semibold text-[#1D1D1F] dark:text-white">
+                &ldquo;{activeMockDrillQuestion.question}&rdquo;
+              </div>
+              <div className="text-[11px] text-[#86868B] bg-white dark:bg-[#1C1C1E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
+                💡 <strong className="text-[#1D1D1F] dark:text-white">Executive Framework:</strong> {activeMockDrillQuestion.frameworkTip}
+              </div>
+            </div>
+
+            {/* Answer Response Area */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-semibold text-[#1D1D1F] dark:text-white">
+                  Your Answer (Type or transcribe your live pitch):
+                </label>
+                <span className="font-mono text-[11px] text-[#86868B] tabular-nums">
+                  {mockUserAnswer.trim().split(/\s+/).filter(Boolean).length} words
+                </span>
+              </div>
+              <textarea
+                rows={5}
+                value={mockUserAnswer}
+                onChange={(e) => setMockUserAnswer(e.target.value)}
+                placeholder="Structure your answer clearly: 1. Diagnosis/Situation... 2. Action taken with hard metric... 3. Strategic takeaway..."
+                className="w-full p-3 text-xs bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMockUserAnswer(activeMockDrillQuestion.sampleAnswerOutline);
+                }}
+                className="text-xs text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
+              >
+                Load Model Outline
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!mockUserAnswer.trim()) {
+                    showToast('Type your answer before evaluating');
+                    return;
+                  }
+                  const res = evaluateMockResponse(mockUserAnswer, activeMockDrillQuestion);
+                  setMockScorecard(res);
+                  setPlacementSprint((s) => ({
+                    ...s,
+                    todayGoals: { ...s.todayGoals, mockDrillsCompleted: 1 }
+                  }));
+                  triggerCelebration(`+50 XP · Mock Drill Score: ${res.overallScore}/100!`);
+                }}
+                className="px-5 py-2 text-xs font-semibold text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-full cursor-pointer shadow-xs"
+              >
+                Evaluate &amp; Score Answer
+              </button>
+            </div>
+
+            {/* Rubric Scorecard Readout */}
+            {mockScorecard && (
+              <div className="p-4 bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl space-y-3">
+                <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-2.5">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868B]">
+                      Interview Readiness Result
+                    </span>
+                    <div className="text-base font-bold text-[#1D1D1F] dark:text-white">
+                      {mockScorecard.verdict}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-2xl font-bold text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
+                      {mockScorecard.overallScore}/100
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                      {mockScorecard.structureScore}/35
+                    </div>
+                    <div className="text-[10px] text-[#86868B]">Structure / MECE</div>
+                  </div>
+                  <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                      {mockScorecard.metricsScore}/35
+                    </div>
+                    <div className="text-[10px] text-[#86868B]">Hard Metrics</div>
+                  </div>
+                  <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                      {mockScorecard.clarityScore}/30
+                    </div>
+                    <div className="text-[10px] text-[#86868B]">Pacing &amp; Clarity</div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-[#1D1D1F] dark:text-white">
+                    Feedback &amp; Action Items:
+                  </div>
+                  {mockScorecard.feedbackNotes.map((note, i) => (
+                    <div key={i} className="text-xs text-[#86868B] flex items-start gap-1.5">
+                      <span className="text-[#0071E3] dark:text-[#0A84FF]">•</span>
+                      <span>{note}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. SALARY & STIPEND BENCHMARK INTELLIGENCE CALCULATOR MODAL */}
+      {showCompensationCalcModal && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]">
+                  <SlidersHorizontal className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white">
+                    Salary &amp; Stipend Benchmark Intelligence Calculator
+                  </h2>
+                  <p className="text-xs text-[#86868B]">
+                    Evaluate compensation against real MBA/Tech placement medians and generate a polished counter-offer.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCompensationCalcModal(false)}
+                className="text-xs font-semibold text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Inputs */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#86868B] mb-1">
+                  Role Track Category
+                </label>
+                <select
+                  aria-label="Role Track Category"
+                  value={salaryRoleKey}
+                  onChange={(e) => setSalaryRoleKey(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
+                >
+                  <option value="mba_pm">Product Management (MBA)</option>
+                  <option value="mba_strategy_fo">Founders’ Office &amp; Strategy</option>
+                  <option value="mba_vc_ib">Venture Capital, PE &amp; IB</option>
+                  <option value="mba_marketing_fmcg">Brand &amp; FMCG / Category</option>
+                  <option value="tech_sde">SDE / Systems Engineering</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#86868B] mb-1">
+                  Contract Type
+                </label>
+                <div className="flex gap-1 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSalaryIsIntern(true);
+                      setSalaryOfferedInput(150);
+                    }}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+                      salaryIsIntern
+                        ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white font-semibold shadow-2xs'
+                        : 'text-[#86868B]'
+                    }`}
+                  >
+                    Summer Intern
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSalaryIsIntern(false);
+                      setSalaryOfferedInput(26);
+                    }}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg cursor-pointer ${
+                      !salaryIsIntern
+                        ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white font-semibold shadow-2xs'
+                        : 'text-[#86868B]'
+                    }`}
+                  >
+                    Full-Time CTC
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#86868B] mb-1">
+                  Offered Value ({salaryIsIntern ? '₹ in k / month' : '₹ in LPA'})
+                </label>
+                <input
+                  type="number"
+                  value={salaryOfferedInput}
+                  onChange={(e) => setSalaryOfferedInput(Number(e.target.value) || 0)}
+                  className="w-full px-3 py-2 font-mono bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Analysis Result Card */}
+            <div className="p-4 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                  Market Benchmark Evaluation
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full font-semibold bg-[#0071E3]/15 text-[#0071E3] dark:text-[#0A84FF]">
+                  {compensationEvaluationResult.percentileLabel}
+                </span>
+              </div>
+              <p className="text-xs text-[#86868B] leading-relaxed">
+                {compensationEvaluationResult.evaluationNote}
+              </p>
+              <div className="text-[11px] text-[#86868B] bg-white dark:bg-[#1C1C1E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
+                📊 <strong className="text-[#1D1D1F] dark:text-white">Cohort Insight:</strong>{' '}
+                {COMPENSATION_BENCHMARKS[salaryRoleKey]?.marketTrendInsight}
+              </div>
+            </div>
+
+            {/* Counter-Offer Negotiation Letter */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-semibold text-[#1D1D1F] dark:text-white">
+                  Auto-Generated Counter-Offer Letter (Ready to Send):
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerCopy(
+                      'counter-offer-letter',
+                      compensationEvaluationResult.counterOfferProposalLetter,
+                      'Counter-Offer Letter'
+                    )
+                  }
+                  className="text-xs text-[#0071E3] dark:text-[#0A84FF] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copy Letter</span>
+                </button>
+              </div>
+              <textarea
+                rows={6}
+                readOnly
+                value={compensationEvaluationResult.counterOfferProposalLetter}
+                className="w-full p-3 text-xs font-mono bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCompensationCalcModal(false)}
+                className="px-4 py-2 text-xs font-medium text-white bg-[#0071E3] rounded-full hover:bg-[#0077ED] cursor-pointer"
+              >
+                Close Calculator
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. PRE-INTERVIEW 1-PAGE CHEAT SHEET MODAL (10-MIN CALL PREP CARD) */}
+      {showCheatSheetModal && cheatSheetForSelected && selectedDraftProspect && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF]">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white">
+                    {selectedDraftProspect.company} — 10-Min Pre-Call Cheat Sheet
+                  </h2>
+                  <p className="text-xs text-[#86868B]">
+                    Keep this open right next to your Zoom/Google Meet tab during your call.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCheatSheetModal(false)}
+                className="text-xs font-semibold text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Quick Contact & Role Banner */}
+            <div className="p-3.5 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3 text-xs">
+              <div>
+                <div className="font-semibold text-[#1D1D1F] dark:text-white text-sm">
+                  {cheatSheetForSelected.interviewerProfile.name}
+                </div>
+                <div className="text-[11px] text-[#86868B]">
+                  {cheatSheetForSelected.interviewerProfile.designation} · {cheatSheetForSelected.interviewerProfile.company}
+                </div>
+              </div>
+              <div className="text-right font-mono text-[11px] text-[#0071E3] dark:text-[#0A84FF]">
+                Target: {cheatSheetForSelected.interviewerProfile.roleApplied} ({cheatSheetForSelected.interviewerProfile.jobId})
+              </div>
+            </div>
+
+            {/* 60-Sec Elevator Intro Script */}
+            <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                  60-Second Tailored Intro Script (&ldquo;Tell me about yourself&rdquo;):
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerCopy('elevator-script', cheatSheetForSelected.sixtySecondElevatorScript, 'Elevator Pitch')
+                  }
+                  className="text-xs text-[#0071E3] dark:text-[#0A84FF] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copy</span>
+                </button>
+              </div>
+              <p className="text-xs text-[#1D1D1F] dark:text-[#F5F5F7] bg-white dark:bg-[#1C1C1E] p-3 rounded-xl border border-black/[0.06] dark:border-white/[0.08] leading-relaxed">
+                {cheatSheetForSelected.sixtySecondElevatorScript}
+              </p>
+            </div>
+
+            {/* 3 High-Signal Questions to Ask */}
+            <div className="space-y-1.5 text-xs">
+              <span className="font-semibold text-[#1D1D1F] dark:text-white">
+                3 Strategic Questions to Ask the Interviewer at the End:
+              </span>
+              <div className="space-y-1.5">
+                {cheatSheetForSelected.threeStrategicQuestionsToAsk.map((q, i) => (
+                  <div
+                    key={i}
+                    className="p-2.5 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-xs text-[#1D1D1F] dark:text-[#F5F5F7]"
+                  >
+                    {q}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Red Flag Pitfalls to Avoid */}
+            <div className="p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/40 rounded-xl space-y-1 text-xs">
+              <div className="font-semibold text-red-700 dark:text-red-300">
+                ⚠️ Pitfalls to Avoid in this Call:
+              </div>
+              {cheatSheetForSelected.redFlagPitfallsToAvoid.map((p, i) => (
+                <div key={i} className="text-red-600 dark:text-red-400 text-[11px] flex items-start gap-1">
+                  <span>•</span>
+                  <span>{p}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-3.5 py-1.5 text-xs font-medium text-[#1D1D1F] dark:text-white bg-[#F5F5F7] dark:bg-[#2C2C2E] rounded-full hover:bg-[#E8E8ED] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Print / Save PDF (⌘P)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCheatSheetModal(false)}
+                className="px-5 py-2 text-xs font-medium text-white bg-[#0071E3] rounded-full hover:bg-[#0077ED] cursor-pointer"
+              >
+                Ready for Call
+              </button>
             </div>
           </div>
         </div>
