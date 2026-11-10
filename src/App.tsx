@@ -46,7 +46,10 @@ import {
   MessageSquareText,
   Clock,
   Inbox,
-  Sparkles
+  Lock,
+  Eye,
+  EyeOff,
+  Wand2
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -253,6 +256,47 @@ export default function App() {
     }
   }, [isDarkMode]);
 
+  // Password Gate State ("AlphaDelta123")
+  const APP_ACCESS_PASSWORD = 'AlphaDelta123';
+  const AUTH_SESSION_KEY = 'offcampus_studio_unlocked_v1';
+  const [isPasscodeUnlocked, setIsPasscodeUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [passwordInput, setPasswordInput] = useState<string>('');
+  const [showPasswordText, setShowPasswordText] = useState<boolean>(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const handleUnlockApp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordInput === APP_ACCESS_PASSWORD) {
+      setIsPasscodeUnlocked(true);
+      setPasswordError(null);
+      setPasswordInput('');
+      try {
+        sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
+      } catch {
+        // ignore storage errors
+      }
+    } else {
+      setPasswordError('Incorrect studio password. Please try again.');
+    }
+  };
+
+  const handleLockApp = useCallback(() => {
+    setIsPasscodeUnlocked(false);
+    setPasswordInput('');
+    setPasswordError(null);
+    try {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   // Google Workspace / Gmail OAuth states
   const [needsAuth, setNeedsAuth] = useState<boolean>(true);
   const [gmailUser, setGmailUser] = useState<User | null>(null);
@@ -264,7 +308,7 @@ export default function App() {
   const [followUpModeEnabled, setFollowUpModeEnabled] = useState<boolean>(false);
   const [gmailAuthError, setGmailAuthError] = useState<string | null>(null);
 
-  const STORAGE_KEY = 'offcampus_studio_state_v1';
+  const STORAGE_KEY = 'offcampus_mba_studio_state_v2';
 
   const loadPersistedWorkspace = () => {
     try {
@@ -319,7 +363,7 @@ export default function App() {
   // Multi-Version Resume Vault Slots
   const [resumeVaultSlots, setResumeVaultSlots] = useState<ResumeVaultSlot[]>(() => {
     try {
-      const saved = localStorage.getItem('offcampus_resume_vault_v1');
+      const saved = localStorage.getItem('offcampus_mba_resume_vault_v2');
       if (saved) return JSON.parse(saved);
     } catch {
       // ignore
@@ -341,7 +385,7 @@ export default function App() {
   // Sync Resume Vault & Sprint state to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem('offcampus_resume_vault_v1', JSON.stringify(resumeVaultSlots));
+      localStorage.setItem('offcampus_mba_resume_vault_v2', JSON.stringify(resumeVaultSlots));
     } catch {
       // ignore
     }
@@ -371,7 +415,7 @@ export default function App() {
     'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit#gid=0'
   );
   const [connectedSheetName, setConnectedSheetName] = useState<string>(
-    '2026_Off_Campus_SDE_&_Intern_Tracker (Google Sheet)'
+    '2026_MBA_Placement_&_Summer_Intern_Tracker (Google Sheet)'
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('00:40');
   const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
@@ -1736,6 +1780,22 @@ export default function App() {
           setShowCommandPalette(false);
           return;
         }
+        if (showSprintModal) {
+          setShowSprintModal(false);
+          return;
+        }
+        if (showMockDrillModal) {
+          setShowMockDrillModal(false);
+          return;
+        }
+        if (showCompensationCalcModal) {
+          setShowCompensationCalcModal(false);
+          return;
+        }
+        if (showCheatSheetModal) {
+          setShowCheatSheetModal(false);
+          return;
+        }
       }
 
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
@@ -1749,7 +1809,11 @@ export default function App() {
         confirmModal ||
         showPasteModal ||
         showSaveTemplateModal ||
-        showCommandPalette
+        showCommandPalette ||
+        showSprintModal ||
+        showMockDrillModal ||
+        showCompensationCalcModal ||
+        showCheatSheetModal
       ) {
         return;
       }
@@ -1940,17 +2004,17 @@ export default function App() {
   const handleAddProspectRow = () => {
     const newRow: ProspectRow = {
       id: `row-${Date.now()}`,
-      email: 'nikhil.rao@phonepe.com',
+      email: 'nikhil.rao@bcg.com',
       firstName: 'Nikhil',
       lastName: 'Rao',
-      company: 'PhonePe',
-      contactTitle: 'Senior Engineering Manager',
-      role: 'SDE Intern / New Grad (2026)',
-      jobId: 'PPE-SDE-2026',
+      company: 'Boston Consulting Group (BCG)',
+      contactTitle: 'Principal — Consumer & FinTech Practice',
+      role: 'Summer Consultant — MBA 2026 Cohort',
+      jobId: 'BCG-SC-2026',
       outreachType: 'hm_cold_pitch',
-      observation: 'read your engineering blog on handling 250M+ daily UPI transactions with sub-second settlement',
-      painPoint: 'built a fault-tolerant distributed ledger service in Go & PostgreSQL with automated idempotency keys',
-      customHook: 'Available for immediate joining or 6-month semester internship.'
+      observation: 'read your BCG Henderson Institute publication on omnichannel profitability and unit economics across Tier-2 India',
+      painPoint: 'built a 3-slide MECE margin-bridge & store payback financial model projecting +290 bps EBITDA improvement',
+      customHook: 'Available for Summer 2026 internship, 4-week semester Live Project, or 2026 joining.'
     };
     const next = [...prospects, newRow];
     setProspects(next);
@@ -2016,19 +2080,19 @@ export default function App() {
     if (!selectedDraft) return;
     let snippet = '';
     if (snippetType === 'resume') {
-      snippet = `\nResume PDF (1-page): ${studentProfile.resumeUrl}`;
+      snippet = `\n1-Page MBA CV PDF: ${studentProfile.resumeUrl}`;
     } else if (snippetType === 'github') {
-      snippet = `\nGitHub & Live Code: ${studentProfile.githubUrl} | Portfolio: ${studentProfile.portfolioUrl}`;
+      snippet = `\nCase Deck & Financial Model Vault: ${studentProfile.githubUrl} | LinkedIn: ${studentProfile.portfolioUrl}`;
     } else if (snippetType === 'case_deck') {
-      snippet = `\nTailored Case Tear-Down & Strategic Memo (${selectedDraft.company}): ${studentProfile.githubUrl}/case-study-${selectedDraft.company.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+      snippet = `\nTailored 3-Slide Case Tear-Down & Strategic Memo (${selectedDraft.company}): ${studentProfile.githubUrl}/case-study-${selectedDraft.company.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
     } else if (snippetType === 'coffee_chat') {
-      snippet = `\nWould you be open to a quick 12-minute virtual coffee chat this Thursday or Friday afternoon? I have 3 specific questions prepared about your team's priorities at ${selectedDraft.company} and would love your candid advice.`;
+      snippet = `\nWould you be open to a quick 12-minute virtual coffee chat this Thursday or Friday afternoon? I have 3 specific questions prepared about your team's strategic priorities at ${selectedDraft.company} and would love your candid advice.`;
     } else if (snippetType === 'slots') {
       snippet = `\n${generateUpcomingCoffeeChatSlots()}`;
     } else if (snippetType === 'blurb') {
-      snippet = `\n3rd-person referral blurb (ready to paste into internal portal):\n"${studentProfile.fullName} (${studentProfile.university}, ${studentProfile.academicHighlight}) has strong experience in ${studentProfile.topSkills}. They recently ${selectedDraftProspect?.painPoint || 'delivered high-impact product and engineering projects'} and are applying for ${selectedDraft.role} (${selectedDraft.jobId})."`;
+      snippet = `\n3rd-person referral blurb (ready to paste into internal portal):\n"${studentProfile.fullName} (${studentProfile.university}, ${studentProfile.academicHighlight}) brings strong execution in ${studentProfile.topSkills}. They recently ${selectedDraftProspect?.painPoint || 'delivered high-impact strategy, finance, and product case work'} and are applying for ${selectedDraft.role} (${selectedDraft.jobId})."`;
     } else if (snippetType === 'noc') {
-      snippet = `\nAvailability: I have full No-Objection Certificate (NOC) approval from my university for an immediate summer/6-month internship, pre-placement live project, as well as full-time 2026 joining.`;
+      snippet = `\nAvailability: I have full No-Objection Certificate (NOC) approval from my B-School for an immediate Summer Internship, a 4-week semester Live Project (12–15 hrs/wk), as well as full-time 2026 joining.`;
     }
     handleUpdateDraftField(
       selectedDraft.id,
@@ -2227,6 +2291,34 @@ export default function App() {
         run: () => setShowPlaybookModal((prev) => !prev)
       },
       {
+        id: 'cmd-sprint',
+        category: 'Placement Coach',
+        label: `Open Daily Placement Sprint & Habit Tracker (${placementSprint.currentStreakDays}d Streak)`,
+        shortcut: 'Sprint',
+        run: () => setShowSprintModal(true)
+      },
+      {
+        id: 'cmd-mock-drill',
+        category: 'Placement Coach',
+        label: 'Open Interactive Case & Behavioral Mock Interview Simulator',
+        shortcut: 'Mock Drill',
+        run: () => setShowMockDrillModal(true)
+      },
+      {
+        id: 'cmd-salary-calc',
+        category: 'Placement Coach',
+        label: 'Open Salary & Stipend Benchmark Intelligence Calculator',
+        shortcut: 'Benchmarks',
+        run: () => setShowCompensationCalcModal(true)
+      },
+      {
+        id: 'cmd-cheat-sheet',
+        category: 'Placement Coach',
+        label: `Open 10-Min Pre-Interview Cheat Sheet (${selectedDraftProspect?.company || 'Current Target'})`,
+        shortcut: 'Cheat Sheet',
+        run: () => setShowCheatSheetModal(true)
+      },
+      {
         id: 'cmd-profile',
         category: 'Student Profile',
         label: 'Edit My Resume Link, GitHub, CGPA & Role Tracks',
@@ -2251,6 +2343,13 @@ export default function App() {
         label: isDarkMode ? 'Switch to Daylight Mode' : 'Switch to Pro Dark Mode',
         shortcut: '⌘⇧L',
         run: () => setIsDarkMode((prev) => !prev)
+      },
+      {
+        id: 'cmd-lock',
+        category: 'Security',
+        label: 'Lock Off-Campus Mail Studio (Require Password)',
+        shortcut: 'Lock',
+        run: () => handleLockApp()
       },
       {
         id: 'cmd-export',
@@ -2296,10 +2395,142 @@ export default function App() {
     { id: 'export', label: 'Tracker' }
   ];
 
+  if (!isPasscodeUnlocked) {
+    return (
+      <div className="min-h-screen flex flex-col justify-between apple-studio-canvas text-[#1D1D1F] dark:text-[#F5F5F7] px-6 py-8 transition-colors duration-200">
+        {/* Top Minimalist Apple Status Bar */}
+        <div className="max-w-[1440px] w-full mx-auto flex items-center justify-between text-xs text-[#86868B]">
+          <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] tracking-[-0.015em]">
+            Off-Campus Mail Studio
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-mono tabular-nums">Protected Session</span>
+            <div
+              className="flex items-center gap-0.5 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[8px]"
+              role="group"
+              aria-label="Theme Mode Toggle"
+            >
+              <button
+                type="button"
+                onClick={() => setIsDarkMode(false)}
+                className={`px-2 py-1 text-xs font-medium rounded-[6px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  !isDarkMode
+                    ? 'bg-white text-[#1D1D1F] shadow-2xs font-semibold'
+                    : 'text-[#86868B] hover:text-[#F5F5F7]'
+                }`}
+              >
+                <Sun className="w-3 h-3" />
+                <span>Light</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsDarkMode(true)}
+                className={`px-2 py-1 text-xs font-medium rounded-[6px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-[#3A3A3C] text-[#F5F5F7] shadow-2xs font-semibold'
+                    : 'text-[#86868B] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <Moon className="w-3 h-3" />
+                <span>Dark</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Apple macOS Lock Screen Sheet */}
+        <div className="flex-1 flex items-center justify-center py-12">
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="apple-modal-sheet rounded-3xl max-w-[400px] w-full p-8 text-center space-y-6"
+          >
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#0071E3]/10 dark:bg-[#0A84FF]/15 border border-[#0071E3]/20 dark:border-[#0A84FF]/25 flex items-center justify-center text-[#0071E3] dark:text-[#0A84FF]">
+              <Lock className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-bold tracking-[-0.024em] text-[#1D1D1F] dark:text-white font-display">
+                Off-Campus Mail Studio
+              </h1>
+              <p className="text-xs text-[#86868B] leading-relaxed">
+                Enter your studio access password to unlock your placement pipeline, resume vault, and Gmail drafts.
+              </p>
+            </div>
+
+            <form onSubmit={handleUnlockApp} className="space-y-3 text-left">
+              <div>
+                <label
+                  htmlFor="studio-password-input"
+                  className="block text-[11px] font-medium text-[#86868B] mb-1.5"
+                >
+                  Studio Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="studio-password-input"
+                    type={showPasswordText ? 'text' : 'password'}
+                    autoFocus
+                    value={passwordInput}
+                    onChange={(e) => {
+                      setPasswordInput(e.target.value);
+                      if (passwordError) setPasswordError(null);
+                    }}
+                    placeholder="Enter password..."
+                    className="w-full pl-3.5 pr-10 py-2.5 text-sm bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.1] dark:border-white/[0.14] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3] transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordText((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-white cursor-pointer"
+                    aria-label={showPasswordText ? 'Hide password' : 'Show password'}
+                  >
+                    {showPasswordText ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {passwordError && (
+                <div className="flex items-center gap-1.5 text-xs text-[#D70015] dark:text-[#FF453A] font-medium pt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{passwordError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 px-4 text-xs font-semibold text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] dark:hover:bg-[#409CFF] rounded-full transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <span>Unlock Studio</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </form>
+
+            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center gap-2 text-[11px] text-[#86868B]">
+              <span>{studentProfile.fullName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{prospects.length} Target Companies</span>
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Bottom Quiet Apple Caption */}
+        <div className="text-center text-[11px] text-[#86868B]">
+          <span>Off-Campus Placement &amp; Conversion Operating System</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col apple-studio-canvas text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors duration-200">
       {/* Top Bar Contract: Strictly 3 zones separated by gap-8 with Apple Frosted Glass Vibrancy */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-6 py-3 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.1]">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-8 px-6 py-3 bg-white/80 dark:bg-[#1C1C1E]/80 apple-vibrancy-bar border-b border-black/[0.08] dark:border-white/[0.1]">
         {/* Zone 1: Single text element wordmark */}
         <a
           href="#top"
@@ -2355,10 +2586,10 @@ export default function App() {
         </div>
       </header>
 
-      {/* Secondary Apple Control Bar: Role Track Switcher + Placement Playbook + Gmail Auth */}
-      <div className="bg-white/70 dark:bg-[#1C1C1E]/70 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] px-6 py-2.5">
+      {/* Secondary Apple Control Bar: Role Track Switcher + Studio Dock + Gmail Auth */}
+      <div className="bg-white/75 dark:bg-[#1C1C1E]/75 apple-vibrancy-bar border-b border-black/[0.06] dark:border-white/[0.08] px-6 py-2.5">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* Left: Student Applicant Identity, Apple Segmented Role Track Switcher & Quick Links */}
+          {/* Left: Student Applicant Identity, Apple Segmented Role Track Switcher & Studio Dock */}
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#86868B]">
             <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
               {studentProfile.fullName}
@@ -2404,76 +2635,82 @@ export default function App() {
               <span>{copiedKey === 'top-resume' ? 'Copied Resume' : 'Copy Resume'}</span>
             </button>
             <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => setShowProfileDrawer((prev) => !prev)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                showProfileDrawer
-                  ? 'bg-[#1D1D1F] dark:bg-[#F5F5F7] text-white dark:text-[#1D1D1F]'
-                  : 'text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]'
-              }`}
-            >
-              <span>{showProfileDrawer ? 'Close Vault' : 'Resume Vault'}</span>
-              {showProfileDrawer ? (
-                <ChevronUp className="w-3 h-3" />
-              ) : (
-                <ChevronDown className="w-3 h-3" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPlaybookModal((prev) => !prev)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                showPlaybookModal
-                  ? 'bg-[#0071E3] dark:bg-[#0A84FF] text-white'
-                  : 'text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]'
-              }`}
-              title="Open MBA & Off-Campus Placement Coach Playbook"
-            >
-              <Briefcase className="w-3 h-3" />
-              <span>Placement Playbook</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSprintModal(true)}
-              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#FF9F0A]/15 text-[#B25000] dark:text-[#FF9F0A] hover:bg-[#FF9F0A]/25"
-              title="Daily Placement Sprint & Habit Gamifier"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>Sprint ({placementSprint.currentStreakDays}d 🔥)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMockDrillModal(true)}
-              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]"
-              title="Mock Interview Practice & Rubric Scorer"
-            >
-              <Keyboard className="w-3 h-3" />
-              <span>Mock Drill</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCompensationCalcModal(true)}
-              className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C]"
-              title="Salary & Stipend Benchmark Intelligence Calculator"
-            >
-              <SlidersHorizontal className="w-3 h-3" />
-              <span>Salary Benchmark</span>
-            </button>
-            {selectedDraftProspect && (
+
+            {/* Apple Grouped Toolbar Controls */}
+            <div className="inline-flex flex-wrap items-center gap-1 p-0.5 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-[9px]">
               <button
                 type="button"
-                onClick={() => setShowCheatSheetModal(true)}
-                className="px-2.5 py-1 text-xs font-medium rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#0071E3]/15 text-[#0071E3] dark:text-[#0A84FF] hover:bg-[#0071E3]/25"
-                title={`Open 10-Min Pre-Interview Cheat Sheet for ${selectedDraftProspect.company}`}
+                onClick={() => setShowProfileDrawer((prev) => !prev)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  showProfileDrawer
+                    ? 'bg-white dark:bg-[#3A3A3C] text-[#1D1D1F] dark:text-white shadow-2xs font-semibold'
+                    : 'text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60'
+                }`}
               >
-                <FileText className="w-3 h-3" />
-                <span>{selectedDraftProspect.company} Cheat Sheet</span>
+                <span>{showProfileDrawer ? 'Close Vault' : 'Resume Vault'}</span>
+                {showProfileDrawer ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => setShowPlaybookModal((prev) => !prev)}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  showPlaybookModal
+                    ? 'bg-white dark:bg-[#3A3A3C] text-[#0071E3] dark:text-[#0A84FF] shadow-2xs font-semibold'
+                    : 'text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60'
+                }`}
+                title="Open MBA & Off-Campus Placement Coach Playbook"
+              >
+                <Briefcase className="w-3 h-3" />
+                <span>Playbook</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSprintModal(true)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60"
+                title="Daily Placement Sprint & Rule of 5 Tracker"
+              >
+                <Clock className="w-3 h-3 text-[#0071E3] dark:text-[#0A84FF]" />
+                <span className="font-mono tabular-nums">
+                  Sprint · {placementSprint.currentStreakDays}d
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMockDrillModal(true)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60"
+                title="Mock Interview Practice & Rubric Scorer"
+              >
+                <Keyboard className="w-3 h-3 text-[#86868B]" />
+                <span>Mock Drill</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCompensationCalcModal(true)}
+                className="px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60"
+                title="Salary & Stipend Benchmark Intelligence Calculator"
+              >
+                <SlidersHorizontal className="w-3 h-3 text-[#86868B]" />
+                <span>Salary Benchmark</span>
+              </button>
+              {selectedDraftProspect && (
+                <button
+                  type="button"
+                  onClick={() => setShowCheatSheetModal(true)}
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-[7px] inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 cursor-pointer text-[#0071E3] dark:text-[#0A84FF] hover:bg-white/60 dark:hover:bg-[#3A3A3C]/60"
+                  title={`Open 10-Min Pre-Interview Cheat Sheet for ${selectedDraftProspect.company}`}
+                >
+                  <FileText className="w-3 h-3" />
+                  <span>{selectedDraftProspect.company} Brief</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Right: Tabular Outreach Score + Google / Gmail Auth Connection + Command Bar + Theme Switcher */}
+          {/* Right: Tabular Outreach Score + Google / Gmail Auth Connection + Command Bar + Lock + Theme Switcher */}
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             {/* Clean Unboxed Tabular Outreach Score Readout */}
             <div
@@ -2528,6 +2765,16 @@ export default function App() {
             >
               <Command className="w-3 h-3 text-[#86868B]" />
               <span>⌘K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLockApp}
+              className="px-2.5 py-1 text-xs font-medium text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Lock Studio (Require Password)"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Lock</span>
             </button>
 
             {/* Apple Segmented Light / Dark Mode Switch */}
@@ -2663,7 +2910,7 @@ export default function App() {
                       2. Case Tear-Downs &gt; Generic CVs
                     </div>
                     <p className="text-[#86868B] leading-relaxed">
-                      Attach a 3-slide <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">Product Tear-Down, GTM Memo, or Unit-Economics Model</strong> (or GitHub prototype) tailored to their company so you bypass standard HR screening.
+                      Attach a 3-slide <strong className="text-[#1D1D1F] dark:text-[#F5F5F7]">Product Tear-Down, GTM Memo, Valuation Model, or Category P&amp;L Audit</strong> tailored to their company so you bypass standard HR screening.
                     </p>
                   </div>
                   <div className="p-3.5 rounded-xl bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
@@ -2759,7 +3006,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    Degree &amp; Batch ({'{{MyUniversity}}'})
+                    B-School &amp; Batch ({'{{MyUniversity}}'})
                   </label>
                   <input
                     type="text"
@@ -2772,7 +3019,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    Academic / Coding Highlight ({'{{MyHighlight}}'})
+                    B-School / Case / Academic Highlight ({'{{MyHighlight}}'})
                   </label>
                   <input
                     type="text"
@@ -2788,7 +3035,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    Core Tech Stack ({'{{MySkills}}'})
+                    Core MBA Competencies ({'{{MySkills}}'})
                   </label>
                   <input
                     type="text"
@@ -2801,7 +3048,7 @@ export default function App() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    Google Drive / Hosted Resume Link ({'{{ResumeLink}}'})
+                    Google Drive / Hosted 1-Page MBA CV Link ({'{{ResumeLink}}'})
                   </label>
                   <input
                     type="url"
@@ -2814,7 +3061,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    GitHub Profile URL ({'{{GithubLink}}'})
+                    Case Deck &amp; Financial Model Vault URL ({'{{GithubLink}}'})
                   </label>
                   <input
                     type="url"
@@ -2827,7 +3074,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-[#86868B] mb-1">
-                    LinkedIn / Portfolio URL ({'{{PortfolioLink}}'})
+                    LinkedIn Profile URL ({'{{PortfolioLink}}'})
                   </label>
                   <input
                     type="url"
@@ -3017,10 +3264,10 @@ export default function App() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-black/[0.08] dark:border-white/[0.1]">
               <div>
                 <h1 className="text-2xl font-bold text-[#1D1D1F] dark:text-white tracking-[-0.024em]">
-                  01. Off-Campus Placement &amp; Internship Target Sheet
+                  01. MBA Off-Campus Placement &amp; Summer Internship Target Sheet
                 </h1>
                 <p className="text-sm text-[#86868B] mt-1 max-w-2xl">
-                  Connect your Google Sheet of Hiring Managers, College Alumni, University Recruiters, and Startup Founders. Every column maps to a personalization variable.
+                  Connect your Google Sheet of Consulting Partners, VPs of Product, IB/PE/VC Principals, Brand GMs, and B-School Alumni. Every column maps to a personalization variable.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -3166,13 +3413,13 @@ export default function App() {
                       <th className="py-2.5 px-3 min-w-[190px]">Target Role ({'{{TargetRole}}'})</th>
                       <th className="py-2.5 px-3 min-w-[125px]">Job ID / Req ({'{{JobId}}'})</th>
                       <th className="py-2.5 px-3 min-w-[250px]">
-                        Company Tech Hook ({'{{CompanyHook}}'})
+                        Company Strategic Hook ({'{{CompanyHook}}'})
                       </th>
                       <th className="py-2.5 px-3 min-w-[260px]">
-                        Your Matched Project ({'{{MatchedProject}}'})
+                        Your Case Tear-Down / Proof ({'{{MatchedProject}}'})
                       </th>
                       <th className="py-2.5 px-3 min-w-[210px]">
-                        Alumni / Personal Note ({'{{CustomHook}}'})
+                        B-School Alumni / Personal Note ({'{{CustomHook}}'})
                       </th>
                       <th className="py-2.5 px-3 w-12 text-right">Action</th>
                     </tr>
@@ -3334,10 +3581,10 @@ export default function App() {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-black/[0.08] dark:border-white/[0.1]">
               <div>
                 <h1 className="text-2xl font-bold text-[#1D1D1F] dark:text-white tracking-[-0.024em]">
-                  02. Off-Campus Pitch &amp; Referral Templates
+                  02. MBA Executive Pitch, Coffee Chat &amp; Referral Templates
                 </h1>
                 <p className="text-sm text-[#86868B] mt-1">
-                  Customize high-signal templates for Engineering Managers, College Alumni Referrals, University Recruiters, and Startup Founders.
+                  Customize high-signal templates for MBB Consulting Partners, VPs of Product, VC/PE/IB Principals, Brand GMs, and B-School Alumni Referrals.
                 </p>
               </div>
               <button
@@ -4654,7 +4901,7 @@ export default function App() {
                                   className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#0071E3] hover:bg-[#0077ED] dark:bg-[#0A84FF] rounded-full transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                                   title="Automatically switch to the best role track, add missing keywords, and tailor your Resume URL slug for this company"
                                 >
-                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <Wand2 className="w-3.5 h-3.5" />
                                   <span>Auto-Tailor Profile for {selectedDraft.company}</span>
                                 </button>
                               )}
@@ -4692,7 +4939,7 @@ export default function App() {
                             <div className="p-3 rounded-xl bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
                                 <span className="font-medium text-[#1D1D1F] dark:text-white">
-                                  2. Tech Stack &amp; Role Match
+                                  2. MBA Competency &amp; Role Match
                                 </span>
                                 <span className="font-mono tabular-nums font-semibold text-[#1D1D1F] dark:text-white">
                                   {resumeHealth.skillMatchScore}/45
@@ -4818,7 +5065,7 @@ export default function App() {
                                       e.target.value
                                     )
                                   }
-                                  placeholder="Paste the full LinkedIn or company careers Job Description here (e.g. SQL, Product Strategy, GTM, DCF, Valuation, Kafka, React...) to recalculate your live Resume Health Score & missing keywords..."
+                                  placeholder="Paste the full LinkedIn or company careers Job Description here (e.g. Market Entry, Unit Economics, Product Strategy, PRD, SQL, DCF Valuation, Brand P&L...) to recalculate your live MBA CV Health Score & missing keywords..."
                                   className="mt-2 w-full p-2.5 text-xs bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:border-[#0071E3]"
                                 />
                               )}
@@ -4833,7 +5080,7 @@ export default function App() {
                                     onClick={() => setShowStarBulletRewriter((prev) => !prev)}
                                     className="text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <Sparkles className="w-3 h-3" />
+                                    <Wand2 className="w-3 h-3" />
                                     <span>
                                       Quantify Your Project Hook ({'{{MatchedProject}}'}) with Google-XYZ / McKinsey-STAR Formulas
                                     </span>
@@ -4899,9 +5146,9 @@ export default function App() {
                                       }`}
                                     >
                                       {tip.category === 'resume_link'
-                                        ? 'Resume URL'
+                                        ? 'MBA CV URL'
                                         : tip.category === 'tech_stack'
-                                        ? 'Tech Stack'
+                                        ? 'MBA Competencies'
                                         : 'Pitch Alignment'}
                                     </span>
                                     {tip.severity === 'good' && (
@@ -5553,14 +5800,14 @@ export default function App() {
                                 onClick={() => handleInsertDraftSnippet('github')}
                                 className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
-                                + GitHub/Portfolio
+                                + Case Vault &amp; LinkedIn
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleInsertDraftSnippet('noc')}
                                 className="px-2.5 py-0.5 font-medium text-[#1D1D1F] dark:text-white bg-[#E8E8ED] dark:bg-[#2C2C2E] hover:bg-[#D2D2D7] dark:hover:bg-[#3A3A3C] rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
-                                + 6M Intern NOC
+                                + Summer / Live Project NOC
                               </button>
                             </div>
                           </div>
@@ -5863,7 +6110,7 @@ export default function App() {
                                     className="px-2 py-0.5 text-[11px] font-medium text-[#0071E3] dark:text-[#0A84FF] bg-[#0071E3]/10 hover:bg-[#0071E3]/15 rounded-full inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                     title="Swap between 4 proven high-open-rate subject lines for this company"
                                   >
-                                    <Sparkles className="w-3 h-3" />
+                                    <Wand2 className="w-3 h-3" />
                                     <span>Subject Hooks</span>
                                   </button>
                                   <button
@@ -6586,7 +6833,7 @@ export default function App() {
                 type="text"
                 value={newTemplateName}
                 onChange={(e) => setNewTemplateName(e.target.value)}
-                placeholder="e.g., Backend SDE Intern Proof-of-Work Pitch"
+                placeholder="e.g., MBB Partner 3-Slide Case Tear-Down Pitch"
                 className="w-full px-3 py-2 text-xs bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
               />
             </div>
@@ -6638,7 +6885,7 @@ export default function App() {
               rows={8}
               value={rawPasteText}
               onChange={(e) => setRawPasteText(e.target.value)}
-              placeholder={`Email\tFirstName\tLastName\tCompany\tContactTitle\tTargetRole\tJobId\tCompanyHook\tMatchedProject\tCustomHook\nrohan@rubrik.com\tRohan\tK\tRubrik\tStaff Engineer (Alumnus)\tSoftware Engineer — New Grad\tRBK-2026-11\tsaw your talk on zero-trust immutable backup snapshots\tbuilt a content-addressable deduplication storage engine in Go\tFellow CSE senior from campus!`}
+              placeholder={`Email\tFirstName\tLastName\tCompany\tContactTitle\tTargetRole\tJobId\tCompanyHook\tMatchedProject\tCustomHook\narvind.menon@mckinsey.com\tArvind\tMenon\tMcKinsey & Company\tAssociate Partner (B-School Alumnus)\tSummer Associate — Strategy & Operations\tMCK-SA-2026\tread your McKinsey Digital whitepaper on supply-chain cost transformation\tbuilt a 3-slide MECE margin-bridge & working-capital sensitivity model\tFellow B-School alumnus from campus!`}
               className="w-full p-3 text-xs font-mono bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
             />
 
@@ -6809,19 +7056,25 @@ export default function App() {
 
       {/* 1. DAILY PLACEMENT SPRINT & HABIT GAMIFIER MODAL */}
       {showSprintModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowSprintModal(false)}
+        >
+          <div
+            className="apple-modal-sheet rounded-2xl max-w-lg w-full p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-[#FF9F0A]/15 text-[#B25000] dark:text-[#FF9F0A]">
-                  <Sparkles className="w-5 h-5" />
+                <div className="p-2 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF]">
+                  <Clock className="w-5 h-5" />
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-[#1D1D1F] dark:text-white">
-                    Daily Placement Sprint &amp; Habit Gamifier
+                    Daily Placement Sprint &amp; Habit Tracker
                   </h2>
                   <p className="text-xs text-[#86868B]">
-                    Consistency is 90% of off-campus success. Hit your targets every day.
+                    Consistency is 90% of off-campus success. Hit your daily Rule of 5 targets.
                   </p>
                 </div>
               </div>
@@ -6835,24 +7088,24 @@ export default function App() {
             </div>
 
             {/* Streak & Velocity Banner */}
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-3 bg-[#FF9F0A]/10 border border-[#FF9F0A]/20 rounded-xl">
-                <div className="text-2xl font-bold font-mono text-[#B25000] dark:text-[#FF9F0A] tabular-nums">
+            <div className="grid grid-cols-3 divide-x divide-black/[0.06] dark:divide-white/[0.08] bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl text-center">
+              <div className="p-3">
+                <div className="text-xl font-bold font-mono text-[#1D1D1F] dark:text-white tabular-nums">
                   {placementSprint.currentStreakDays} Days
                 </div>
-                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Active Sprint Streak 🔥</div>
+                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Active Sprint Streak</div>
               </div>
-              <div className="p-3 bg-[#0071E3]/10 border border-[#0071E3]/20 rounded-xl">
-                <div className="text-2xl font-bold font-mono text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
+              <div className="p-3">
+                <div className="text-xl font-bold font-mono text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
                   {placementSprint.totalApplicationsLogged}
                 </div>
                 <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Total Off-Campus Pitches</div>
               </div>
-              <div className="p-3 bg-[#34C759]/10 border border-[#34C759]/20 rounded-xl">
-                <div className="text-2xl font-bold font-mono text-[#248A3D] dark:text-[#30D158] tabular-nums">
+              <div className="p-3">
+                <div className="text-xl font-bold font-mono text-[#248A3D] dark:text-[#30D158] tabular-nums">
                   {placementSprint.totalInterviewsUnlocked}
                 </div>
-                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Interviews Unlocked 🎉</div>
+                <div className="text-[11px] font-medium text-[#86868B] mt-0.5">Interviews Unlocked</div>
               </div>
             </div>
 
@@ -6860,7 +7113,7 @@ export default function App() {
             <div className="space-y-2.5">
               <div className="text-xs font-semibold text-[#1D1D1F] dark:text-white flex items-center justify-between">
                 <span>Today&apos;s High-Impact Targets (Rule of 5)</span>
-                <span className="font-mono text-[11px] text-[#0071E3] dark:text-[#0A84FF]">
+                <span className="font-mono text-[11px] text-[#0071E3] dark:text-[#0A84FF] tabular-nums">
                   {placementSprint.todayGoals.pitchesSent +
                     placementSprint.todayGoals.linkedinNotesCopied +
                     placementSprint.todayGoals.followupsScheduled +
@@ -6871,15 +7124,15 @@ export default function App() {
 
               <div className="space-y-2 text-xs">
                 <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <MailPlus className="w-4 h-4 text-[#0071E3]" />
+                  <div className="flex items-center gap-2.5">
+                    <MailPlus className="w-4 h-4 text-[#0071E3] shrink-0" />
                     <div>
                       <span className="font-semibold text-[#1D1D1F] dark:text-white">5 Tailored Email Pitches Sent</span>
                       <p className="text-[11px] text-[#86868B]">Target high-conviction VPs and hiring managers</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {placementSprint.todayGoals.pitchesSent}/5
                     </span>
                     <button
@@ -6890,9 +7143,9 @@ export default function App() {
                           todayGoals: { ...s.todayGoals, pitchesSent: Math.min(5, s.todayGoals.pitchesSent + 1) },
                           totalApplicationsLogged: s.totalApplicationsLogged + 1
                         }));
-                        triggerCelebration('+25 XP · Sprint Pitch Logged!');
+                        triggerCelebration('+25 XP · Sprint Pitch Logged');
                       }}
-                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#0071E3] text-white rounded-full cursor-pointer"
                     >
                       +1
                     </button>
@@ -6900,15 +7153,15 @@ export default function App() {
                 </div>
 
                 <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <MessageSquareText className="w-4 h-4 text-[#0A84FF]" />
+                  <div className="flex items-center gap-2.5">
+                    <MessageSquareText className="w-4 h-4 text-[#0A84FF] shrink-0" />
                     <div>
                       <span className="font-semibold text-[#1D1D1F] dark:text-white">3 LinkedIn Companion Notes</span>
                       <p className="text-[11px] text-[#86868B]">Send with personalized &lt;300 char connection notes</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {placementSprint.todayGoals.linkedinNotesCopied}/3
                     </span>
                     <button
@@ -6918,9 +7171,9 @@ export default function App() {
                           ...s,
                           todayGoals: { ...s.todayGoals, linkedinNotesCopied: Math.min(3, s.todayGoals.linkedinNotesCopied + 1) }
                         }));
-                        triggerCelebration('+20 XP · Connection Note Sent!');
+                        triggerCelebration('+20 XP · Connection Note Sent');
                       }}
-                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#0071E3] text-white rounded-full cursor-pointer"
                     >
                       +1
                     </button>
@@ -6928,15 +7181,15 @@ export default function App() {
                 </div>
 
                 <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-[#B25000] dark:text-[#FF9F0A]" />
+                  <div className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-[#B25000] dark:text-[#FF9F0A] shrink-0" />
                     <div>
                       <span className="font-semibold text-[#1D1D1F] dark:text-white">2 Follow-Up Bumps Scheduled</span>
                       <p className="text-[11px] text-[#86868B]">Schedule Day-4 or Day-7 value bumps on sent threads</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {placementSprint.todayGoals.followupsScheduled}/2
                     </span>
                     <button
@@ -6946,9 +7199,9 @@ export default function App() {
                           ...s,
                           todayGoals: { ...s.todayGoals, followupsScheduled: Math.min(2, s.todayGoals.followupsScheduled + 1) }
                         }));
-                        triggerCelebration('+20 XP · Follow-Up Bump Scheduled!');
+                        triggerCelebration('+20 XP · Follow-Up Bump Scheduled');
                       }}
-                      className="px-2 py-0.5 text-[11px] bg-[#0071E3] text-white rounded-md cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#0071E3] text-white rounded-full cursor-pointer"
                     >
                       +1
                     </button>
@@ -6956,15 +7209,15 @@ export default function App() {
                 </div>
 
                 <div className="p-3 bg-[#F5F5F7] dark:bg-[#2C2C2E] border border-black/[0.06] dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Keyboard className="w-4 h-4 text-[#34C759]" />
+                  <div className="flex items-center gap-2.5">
+                    <Keyboard className="w-4 h-4 text-[#34C759] shrink-0" />
                     <div>
                       <span className="font-semibold text-[#1D1D1F] dark:text-white">1 Mock Interview Drill Completed</span>
                       <p className="text-[11px] text-[#86868B]">Practice 90s response and get rubric score</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-xs font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {placementSprint.todayGoals.mockDrillsCompleted}/1
                     </span>
                     <button
@@ -6973,7 +7226,7 @@ export default function App() {
                         setShowSprintModal(false);
                         setShowMockDrillModal(true);
                       }}
-                      className="px-2.5 py-0.5 text-[11px] bg-[#34C759] text-white rounded-md cursor-pointer"
+                      className="px-3 py-1 text-[11px] font-medium bg-[#34C759] text-white rounded-full cursor-pointer"
                     >
                       Practice
                     </button>
@@ -6996,7 +7249,7 @@ export default function App() {
                       mockDrillsCompleted: 0
                     }
                   }));
-                  triggerCelebration(`🔥 Streak Advanced to ${placementSprint.currentStreakDays + 1} Days!`);
+                  triggerCelebration(`Streak Advanced to ${placementSprint.currentStreakDays + 1} Days`);
                   showToast('Advanced sprint streak to next day');
                 }}
                 className="text-xs text-[#0071E3] dark:text-[#0A84FF] hover:underline cursor-pointer"
@@ -7017,10 +7270,16 @@ export default function App() {
 
       {/* 2. INTERACTIVE MOCK INTERVIEW & CASE PREP SIMULATOR MODAL */}
       {showMockDrillModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowMockDrillModal(false)}
+        >
+          <div
+            className="apple-modal-sheet rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF]">
                   <Keyboard className="w-5 h-5" />
                 </div>
@@ -7043,7 +7302,7 @@ export default function App() {
             </div>
 
             {/* Question Selector Tabs */}
-            <div className="flex flex-wrap gap-1.5 p-1 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-xl text-xs">
+            <div className="flex flex-wrap gap-1 p-1 bg-[#E8E8ED] dark:bg-[#2C2C2E] rounded-xl text-xs">
               {MOCK_DRILL_BANK.map((q) => (
                 <button
                   key={q.id}
@@ -7066,7 +7325,7 @@ export default function App() {
             {/* Active Question Prompt Card */}
             <div className="p-4 bg-[#F5F5F7] dark:bg-[#2C2C2E]/60 border border-black/[0.06] dark:border-white/[0.08] rounded-xl space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#0071E3] dark:text-[#0A84FF]">
+                <span className="text-[11px] font-semibold text-[#0071E3] dark:text-[#0A84FF]">
                   {activeMockDrillQuestion.categoryLabel}
                 </span>
                 <span className="font-mono text-[#86868B] tabular-nums">
@@ -7077,7 +7336,7 @@ export default function App() {
                 &ldquo;{activeMockDrillQuestion.question}&rdquo;
               </div>
               <div className="text-[11px] text-[#86868B] bg-white dark:bg-[#1C1C1E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
-                💡 <strong className="text-[#1D1D1F] dark:text-white">Executive Framework:</strong> {activeMockDrillQuestion.frameworkTip}
+                <strong className="text-[#1D1D1F] dark:text-white">Executive Framework:</strong> {activeMockDrillQuestion.frameworkTip}
               </div>
             </div>
 
@@ -7124,7 +7383,7 @@ export default function App() {
                     ...s,
                     todayGoals: { ...s.todayGoals, mockDrillsCompleted: 1 }
                   }));
-                  triggerCelebration(`+50 XP · Mock Drill Score: ${res.overallScore}/100!`);
+                  triggerCelebration(`+50 XP · Mock Drill Score: ${res.overallScore}/100`);
                 }}
                 className="px-5 py-2 text-xs font-semibold text-white bg-[#0071E3] hover:bg-[#0077ED] rounded-full cursor-pointer shadow-xs"
               >
@@ -7137,7 +7396,7 @@ export default function App() {
               <div className="p-4 bg-white dark:bg-[#2C2C2E] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl space-y-3">
                 <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-2.5">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868B]">
+                    <span className="text-[11px] font-medium text-[#86868B]">
                       Interview Readiness Result
                     </span>
                     <div className="text-base font-bold text-[#1D1D1F] dark:text-white">
@@ -7153,19 +7412,19 @@ export default function App() {
 
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
-                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {mockScorecard.structureScore}/35
                     </div>
                     <div className="text-[10px] text-[#86868B]">Structure / MECE</div>
                   </div>
                   <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
-                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {mockScorecard.metricsScore}/35
                     </div>
                     <div className="text-[10px] text-[#86868B]">Hard Metrics</div>
                   </div>
                   <div className="p-2 bg-[#F5F5F7] dark:bg-[#1C1C1E] rounded-lg">
-                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white">
+                    <div className="font-mono font-bold text-[#1D1D1F] dark:text-white tabular-nums">
                       {mockScorecard.clarityScore}/30
                     </div>
                     <div className="text-[10px] text-[#86868B]">Pacing &amp; Clarity</div>
@@ -7191,10 +7450,16 @@ export default function App() {
 
       {/* 3. SALARY & STIPEND BENCHMARK INTELLIGENCE CALCULATOR MODAL */}
       {showCompensationCalcModal && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowCompensationCalcModal(false)}
+        >
+          <div
+            className="apple-modal-sheet rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#34C759]/15 text-[#248A3D] dark:text-[#30D158]">
                   <SlidersHorizontal className="w-5 h-5" />
                 </div>
@@ -7228,11 +7493,11 @@ export default function App() {
                   onChange={(e) => setSalaryRoleKey(e.target.value)}
                   className="w-full px-3 py-2 bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
                 >
-                  <option value="mba_pm">Product Management (MBA)</option>
-                  <option value="mba_strategy_fo">Founders’ Office &amp; Strategy</option>
+                  <option value="mba_consulting">Management Consulting &amp; Strategy (MBB)</option>
+                  <option value="mba_pm">Product Management &amp; Growth (MBA)</option>
                   <option value="mba_vc_ib">Venture Capital, PE &amp; IB</option>
-                  <option value="mba_marketing_fmcg">Brand &amp; FMCG / Category</option>
-                  <option value="tech_sde">SDE / Systems Engineering</option>
+                  <option value="mba_marketing_fmcg">FMCG, Brand &amp; Category P&amp;L</option>
+                  <option value="mba_strategy_fo">Founder’s Office &amp; Chief of Staff</option>
                 </select>
               </div>
 
@@ -7280,7 +7545,7 @@ export default function App() {
                   type="number"
                   value={salaryOfferedInput}
                   onChange={(e) => setSalaryOfferedInput(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 font-mono bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
+                  className="w-full px-3 py-2 font-mono tabular-nums bg-[#F5F5F7] dark:bg-[#2C2C2E] text-[#1D1D1F] dark:text-white border border-black/[0.08] dark:border-white/[0.1] rounded-xl focus:outline-none"
                 />
               </div>
             </div>
@@ -7291,7 +7556,7 @@ export default function App() {
                 <span className="font-semibold text-[#1D1D1F] dark:text-white">
                   Market Benchmark Evaluation
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full font-semibold bg-[#0071E3]/15 text-[#0071E3] dark:text-[#0A84FF]">
+                <span className="font-semibold text-[#0071E3] dark:text-[#0A84FF]">
                   {compensationEvaluationResult.percentileLabel}
                 </span>
               </div>
@@ -7299,7 +7564,7 @@ export default function App() {
                 {compensationEvaluationResult.evaluationNote}
               </p>
               <div className="text-[11px] text-[#86868B] bg-white dark:bg-[#1C1C1E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08]">
-                📊 <strong className="text-[#1D1D1F] dark:text-white">Cohort Insight:</strong>{' '}
+                <strong className="text-[#1D1D1F] dark:text-white">Cohort Insight:</strong>{' '}
                 {COMPENSATION_BENCHMARKS[salaryRoleKey]?.marketTrendInsight}
               </div>
             </div>
@@ -7348,10 +7613,16 @@ export default function App() {
 
       {/* 4. PRE-INTERVIEW 1-PAGE CHEAT SHEET MODAL (10-MIN CALL PREP CARD) */}
       {showCheatSheetModal && cheatSheetForSelected && selectedDraftProspect && (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.1] dark:border-white/[0.12] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowCheatSheetModal(false)}
+        >
+          <div
+            className="apple-modal-sheet rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:text-[#0A84FF]">
                   <FileText className="w-5 h-5" />
                 </div>
@@ -7429,8 +7700,9 @@ export default function App() {
 
             {/* Red Flag Pitfalls to Avoid */}
             <div className="p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/40 rounded-xl space-y-1 text-xs">
-              <div className="font-semibold text-red-700 dark:text-red-300">
-                ⚠️ Pitfalls to Avoid in this Call:
+              <div className="font-semibold text-red-700 dark:text-red-300 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Pitfalls to Avoid in this Call:</span>
               </div>
               {cheatSheetForSelected.redFlagPitfallsToAvoid.map((p, i) => (
                 <div key={i} className="text-red-600 dark:text-red-400 text-[11px] flex items-start gap-1">

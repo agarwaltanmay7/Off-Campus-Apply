@@ -25,12 +25,12 @@ export function extractProfileDetailsFromResumeText(rawText: string): {
   extractedHighlight?: string;
 } {
   const knownSkills = [
-    'Product Strategy', 'SQL', 'Tableau', 'PowerBI', 'Financial Modeling', 'DCF',
-    'LBO', 'Market Sizing', 'GTM Strategy', 'A/B Testing', 'Python', 'React',
-    'TypeScript', 'Node.js', 'AWS', 'Docker', 'Excel', 'Unit Economics',
+    'Product Strategy', 'PRD & GTM', 'SQL', 'Tableau', 'PowerBI', 'Financial Modeling', 'DCF',
+    'LBO', 'Market Sizing', 'Market Entry', 'GTM Strategy', 'A/B Testing', 'Excel', 'Unit Economics',
     'Cohort Analysis', 'Agile', 'JIRA', 'Figma', 'GA4', 'Supply Chain',
-    'Six Sigma', 'Brand Management', 'Pricing Strategy', 'M&A', 'Valuation',
-    'User Research', 'Wireframing', 'Data Analytics', 'PostgreSQL', 'Snowflake'
+    'Six Sigma', 'Brand Management', 'Brand P&L', 'Category Assortment', 'Pricing Strategy',
+    'Pricing Elasticity', 'M&A', 'Valuation', 'Due Diligence', 'Deal Sourcing', 'Term Sheets',
+    'Consumer Insights', 'P&L Ownership', 'Corporate Strategy', 'Funnel Analytics'
   ];
   const lower = rawText.toLowerCase();
   const extractedSkills = knownSkills.filter((skill) =>
@@ -38,7 +38,7 @@ export function extractProfileDetailsFromResumeText(rawText: string): {
   );
 
   const cgpaMatch = rawText.match(/(?:CGPA|GPA|CPI)[:\s]*([0-9]\.[0-9]{1,2}(?:\/10|\/4)?)/i);
-  const tierMatch = rawText.match(/\b(IIM\s?[A-Z]+|ISB|XLRI|FMS|SPJIMR|IIT\s?[A-Z]+|NIT|BITS|Dean's List|Gold Medalist|Top \d+%)\b/i);
+  const tierMatch = rawText.match(/\b(IIM\s?[A-Z]+|ISB|XLRI|FMS|SPJIMR|MDI|IIFT|JBIMS|NMIMS|SIBM|Dean's List|Director's Merit|Gold Medalist|CFA|Top \d+%)\b/i);
 
   let extractedHighlight: string | undefined;
   if (cgpaMatch && tierMatch) {
@@ -106,73 +106,57 @@ export interface StudentRoleTrackPreset {
 
 export const STUDENT_ROLE_TRACKS: StudentRoleTrackPreset[] = [
   {
-    id: 'track-sde-backend',
-    label: 'Backend & Distributed Systems SDE',
-    shortTag: 'SDE / Backend',
-    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-sde-backend-2026',
-    topSkills: 'Go, TypeScript, Distributed Systems, PostgreSQL, Redis, Kafka, Docker',
-    academicHighlight: '8.94 CGPA · GSoC Contributor · Knight on LeetCode (2180)'
-  },
-  {
-    id: 'track-fullstack-product',
-    label: 'Full-Stack & Product Engineering',
-    shortTag: 'Full-Stack / DX',
-    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-fullstack-product-2026',
-    topSkills: 'TypeScript, React 19, Next.js, Node.js, Tailwind CSS, GraphQL, Postgres',
-    academicHighlight: '8.94 CGPA · Winner @ Smart India Hackathon · 600+ GitHub Stars'
-  },
-  {
-    id: 'track-ai-ml',
-    label: 'Applied AI, RAG & ML Systems',
-    shortTag: 'AI / ML Eng',
-    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-ai-systems-2026',
-    topSkills: 'Python, PyTorch, FastAPI, Hybrid Vector Search, vLLM, TypeScript, CUDA',
-    academicHighlight: '8.94 CGPA · Published Workshop Paper on Low-Latency RAG · Kaggle Expert'
+    id: 'track-mba-strategy',
+    label: 'MBA — Management Consulting & Corporate Strategy (MBB / Tier-1)',
+    shortTag: 'Consulting & Strategy',
+    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
+    topSkills: 'Market Entry, Unit Economics, Financial Modeling, P&L Ownership, M&A Due Diligence, MECE Structuring',
+    academicHighlight: 'Dean’s Merit List (Top 5%) · Placement Committee · National Finalist @ Strategy Case Cup'
   },
   {
     id: 'track-mba-pm',
-    label: 'MBA — Product Management & Growth (PM)',
-    shortTag: 'MBA / Product',
+    label: 'MBA — Product Management & Growth (FinTech / Consumer PM)',
+    shortTag: 'Product Mgmt (PM)',
     resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-pm-2026',
-    topSkills: 'Product Strategy, PRD & GTM, Funnel Analytics, SQL, Pricing, AI Product Design',
-    academicHighlight: 'Dean’s List (Top 5%) · National Winner @ ProdMania Case Challenge · Ex-SDE'
-  },
-  {
-    id: 'track-mba-strategy',
-    label: 'MBA — Strategy, Consulting & Founders’ Office',
-    shortTag: 'MBA / Strategy',
-    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
-    topSkills: 'Market Entry, Unit Economics, Financial Modeling, P&L Ownership, M&A Due Diligence',
-    academicHighlight: 'Top 5% Cohort · Placement Committee · National Finalist @ Strategy Case Cup'
+    topSkills: 'Product Strategy, PRD & GTM, Funnel Analytics, SQL, Pricing & Monetization, Cohort Retention, A/B Testing',
+    academicHighlight: 'Dean’s List (Top 5%) · National Winner @ ProdMania Case Challenge · Product Club Lead'
   },
   {
     id: 'track-mba-finance',
-    label: 'MBA — Venture Capital, PE & Corp Dev / IB',
-    shortTag: 'MBA / VC & IB',
+    label: 'MBA — Venture Capital, Private Equity & Investment Banking (IB / PE / VC)',
+    shortTag: 'IB / PE / VC',
     resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-vc-ib-2026',
-    topSkills: 'DCF & LBO Valuation, SaaS Cohort Benchmarking, Deal Sourcing, Term Sheets, Due Diligence',
-    academicHighlight: 'CFA Level II Candidate · Student Investment Fund Lead · Winner @ Valuation Olympiad'
+    topSkills: 'DCF & LBO Valuation, 3-Statement Modeling, SaaS Cohort Benchmarking, Deal Sourcing, Term Sheets, Due Diligence',
+    academicHighlight: 'CFA Level II Candidate · Student Investment Fund Lead · Winner @ National Valuation Olympiad'
   },
   {
     id: 'track-mba-marketing',
-    label: 'MBA — FMCG, Brand Management & Category Growth',
-    shortTag: 'MBA / Brand & GenMan',
+    label: 'MBA — FMCG, Brand Management & Category P&L (HUL / P&G / TAS)',
+    shortTag: 'FMCG & Brand',
     resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-brand-genman-2026',
-    topSkills: 'Brand P&L, Retail GTM & Distribution, Category Assortment, Pricing Elasticity, Consumer Insights',
-    academicHighlight: 'National Finalist @ HUL L.I.M.E. · Marketing Club President · Ex-Growth Lead'
+    topSkills: 'Brand P&L, Retail GTM & Distribution, Category Assortment, Pricing Elasticity, Consumer Insights, Quick-Commerce',
+    academicHighlight: 'National Finalist @ HUL L.I.M.E. · Marketing Club President · Top 5% Cohort'
+  },
+  {
+    id: 'track-mba-founders-office',
+    label: 'MBA — Founder’s Office, Chief of Staff & Central Operations',
+    shortTag: 'Founder’s Office',
+    resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-founders-office-2026',
+    topSkills: '0-to-1 New Initiatives, Unit Economics, Contribution Margin Modeling, GTM Execution, SQL, Board Readouts',
+    academicHighlight: 'Director’s Merit List · Ex-Strategy Associate · Scaled Campus Venture to ₹1.2Cr ARR'
   }
 ];
 
 export const DEFAULT_STUDENT_PROFILE: StudentProfile = {
   fullName: 'Tanmay Agarwal',
   email: 'agarwaltanmay7@gmail.com',
-  university: 'B.Tech Computer Science & Engineering (Class of 2026)',
-  graduationYear: '2026 Batch · Available for Intern & Full-Time SDE',
-  academicHighlight: '8.94 CGPA · GSoC Contributor · Knight on LeetCode (2180)',
-  resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-sde-backend-2026',
-  githubUrl: 'https://github.com/tanmayagarwal',
+  university: 'MBA Candidate (Class of 2026 · Strategy, Finance & Product)',
+  graduationYear: 'MBA 2026 Cohort · Available for Summer Internship, Live Project & Full-Time',
+  academicHighlight: 'Dean’s Merit List (Top 5%) · Placement Committee · National Finalist @ Strategy Case Cup',
+  resumeUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
+  githubUrl: 'https://drive.google.com/drive/folders/tanmay-agarwal-mba-case-decks',
   portfolioUrl: 'https://linkedin.com/in/tanmay-agarwal',
-  topSkills: 'Go, TypeScript, Distributed Systems, PostgreSQL, Redis, Kafka, Docker'
+  topSkills: 'Market Entry, Unit Economics, Financial Modeling, P&L Ownership, M&A Due Diligence, MECE Structuring'
 };
 
 export interface EmailPatternCandidate {
@@ -215,14 +199,14 @@ export function generateCorporateEmailPatterns(
       likelihood: 'Startups (22%)'
     },
     {
-      label: 'flast (Tech Giant / Engineering)',
+      label: 'flast (Investment Banking / MBB)',
       email: cleanLast ? `${firstInitial}${cleanLast}@${domain}` : `${cleanFirst}@${domain}`,
-      likelihood: 'FAANG / Systems (7%)'
+      likelihood: 'IB / Consulting (15%)'
     },
     {
       label: 'first_last (Underscore Format)',
       email: cleanLast ? `${cleanFirst}_${cleanLast}@${domain}` : `${cleanFirst}@${domain}`,
-      likelihood: 'Legacy (3%)'
+      likelihood: 'Legacy Corporate (3%)'
     }
   ];
 }
@@ -671,131 +655,82 @@ const ROLE_ARCHETYPE_RULES: RoleArchetypeRule[] = [
     slugSuffix: 'mba-vc-ib-2026'
   },
   {
+    trackId: 'track-mba-founders-office',
+    archetypeLabel: 'MBA — Founder’s Office, Chief of Staff & Central Ops',
+    roleTriggers: [
+      'founders’ office',
+      "founders' office",
+      'founder’s office',
+      "founder's office",
+      'chief of staff',
+      'central operations',
+      'new initiatives',
+      'special projects',
+      'bizops'
+    ],
+    expectedSkills: [
+      '0-to-1 New Initiatives',
+      'Unit Economics',
+      'Contribution Margin Modeling',
+      'GTM Execution',
+      'SQL',
+      'Board Readouts'
+    ],
+    urlSlugTokens: ['founders', 'chief', 'ops', 'bizops', 'mba'],
+    slugSuffix: 'mba-founders-office-2026'
+  },
+  {
+    trackId: 'track-mba-pm',
+    archetypeLabel: 'MBA — Product Management, Growth & Monetization',
+    roleTriggers: [
+      'product manager',
+      'product management',
+      'apm',
+      'pm intern',
+      'senior pm',
+      'product',
+      'growth',
+      'monetization',
+      'fintech'
+    ],
+    expectedSkills: [
+      'Product Strategy',
+      'PRD & GTM',
+      'SQL & Funnel Analytics',
+      'A/B Experimentation',
+      'Unit Economics',
+      'Pricing & Monetization'
+    ],
+    urlSlugTokens: ['pm', 'product', 'growth', 'mba'],
+    slugSuffix: 'mba-pm-2026'
+  },
+  {
     trackId: 'track-mba-strategy',
-    archetypeLabel: 'MBA — Strategy, Consulting & Founders’ Office',
+    archetypeLabel: 'MBA — Management Consulting & Corporate Strategy',
     roleTriggers: [
       'strategy',
       'consulting',
-      'founders’ office',
-      "founders' office",
-      'chief of staff',
-      'central operations',
+      'consultant',
       'summer associate',
-      'operations intern',
-      'new initiatives'
+      'associate partner',
+      'principal',
+      'mckinsey',
+      'bcg',
+      'bain',
+      'kearney',
+      'advisory',
+      'transformation'
     ],
     expectedSkills: [
       'Market Entry',
       'Unit Economics',
       'Financial Modeling',
       'P&L Ownership',
-      'SQL',
-      'Cohort Analysis',
-      'GTM Strategy'
+      'M&A Due Diligence',
+      'MECE Structuring'
     ],
-    urlSlugTokens: ['strategy', 'consulting', 'mba', 'founders', 'ops'],
+    urlSlugTokens: ['strategy', 'consulting', 'mba', 'advisory'],
     slugSuffix: 'mba-strategy-2026'
-  },
-  {
-    trackId: 'track-mba-pm',
-    archetypeLabel: 'MBA — Product Management & Growth (PM)',
-    roleTriggers: [
-      'product management',
-      'product manager',
-      'pm intern',
-      'merchant checkout',
-      'growth',
-      'apmm',
-      'apm'
-    ],
-    expectedSkills: [
-      'Product Strategy',
-      'PRD & GTM',
-      'Funnel Analytics',
-      'SQL',
-      'Pricing',
-      'AI Product Design',
-      'A/B Testing'
-    ],
-    urlSlugTokens: ['pm', 'product', 'mba'],
-    slugSuffix: 'mba-pm-2026'
-  },
-  {
-    trackId: 'track-ai-ml',
-    archetypeLabel: 'Applied AI, Search & ML Engineering',
-    roleTriggers: [
-      'ai',
-      'ml',
-      'search systems',
-      'rag',
-      'voice',
-      'llm',
-      'deep learning',
-      'machine learning',
-      'applied ai'
-    ],
-    expectedSkills: [
-      'Python',
-      'PyTorch',
-      'FastAPI',
-      'Hybrid Vector Search',
-      'vLLM',
-      'TypeScript',
-      'RAG'
-    ],
-    urlSlugTokens: ['ai', 'ml', 'rag', 'search'],
-    slugSuffix: 'ai-systems-2026'
-  },
-  {
-    trackId: 'track-fullstack-product',
-    archetypeLabel: 'Full-Stack, Frontend & Developer Infrastructure',
-    roleTriggers: [
-      'product engineer',
-      'frontend',
-      'full-stack',
-      'fullstack',
-      'dx',
-      'developer infrastructure',
-      'sync engine',
-      'ui'
-    ],
-    expectedSkills: [
-      'TypeScript',
-      'React 19',
-      'Next.js',
-      'Node.js',
-      'Tailwind CSS',
-      'GraphQL',
-      'Postgres'
-    ],
-    urlSlugTokens: ['fullstack', 'frontend', 'product', 'dx'],
-    slugSuffix: 'fullstack-product-2026'
-  },
-  {
-    trackId: 'track-sde-backend',
-    archetypeLabel: 'Backend & Distributed Systems SDE',
-    roleTriggers: [
-      'sde',
-      'backend',
-      'software engineer',
-      'systems',
-      'distributed',
-      'mobility',
-      'payments',
-      'cloud',
-      'spanner'
-    ],
-    expectedSkills: [
-      'Go',
-      'TypeScript',
-      'Distributed Systems',
-      'PostgreSQL',
-      'Redis',
-      'Kafka',
-      'Docker'
-    ],
-    urlSlugTokens: ['sde', 'backend', 'systems', 'swe'],
-    slugSuffix: 'sde-backend-2026'
   }
 ];
 
@@ -832,50 +767,30 @@ export function analyzeResumeHealthAgainstRole(
   const recommendedTrack =
     STUDENT_ROLE_TRACKS.find((t) => t.id === matchedRule.trackId) || STUDENT_ROLE_TRACKS[0];
 
-  // Extract additional contextual tech/domain keywords from the company's hook, project, and pasted JD
+  // Extract additional contextual MBA domain keywords from the company's hook, case study, and pasted JD
   const contextualCandidates = [
-    'Go',
-    'TypeScript',
-    'React',
-    'Next.js',
-    'Node.js',
-    'Python',
-    'Rust',
-    'Java',
-    'C++',
-    'PostgreSQL',
-    'Kafka',
-    'Redis',
-    'GraphQL',
-    'FastAPI',
-    'ClickHouse',
-    'Kubernetes',
-    'Docker',
-    'AWS',
-    'GCP',
-    'Microservices',
-    'System Design',
-    'PyTorch',
-    'RAG',
-    'LLM',
     'SQL',
     'Product Strategy',
-    'PRD',
+    'PRD & GTM',
     'Funnel Analytics',
     'A/B Testing',
-    'Pricing',
-    'GTM',
+    'Pricing Elasticity',
+    'GTM Strategy',
     'Market Entry',
     'Unit Economics',
     'Financial Modeling',
-    'DCF',
-    'LBO',
-    'M&A',
-    'Due Diligence',
+    'DCF & LBO Valuation',
+    '3-Statement Modeling',
+    'M&A Due Diligence',
+    'Deal Sourcing',
+    'Term Sheets',
     'P&L Ownership',
-    'Brand Management',
-    'Category Growth',
-    'Consumer Insights'
+    'Brand P&L',
+    'Category Assortment',
+    'Consumer Insights',
+    'Retail GTM & Distribution',
+    'Cohort Retention',
+    'MECE Structuring'
   ];
   const contextualRequired = contextualCandidates.filter((kw) =>
     roleContextLower.includes(kw.toLowerCase())
@@ -1222,102 +1137,102 @@ export function segmentTextWithVariables(
 
 export const INITIAL_PROSPECTS: ProspectRow[] = [
   {
-    id: 'row-101',
-    email: 'arjun.mehta@razorpay.com',
-    firstName: 'Arjun',
-    lastName: 'Mehta',
-    company: 'Razorpay',
-    contactTitle: 'Engineering Manager, Core Payments',
-    role: 'SDE-1 (2026 New Grad)',
-    jobId: 'REQ-RZP-2026-08',
-    outreachType: 'hm_cold_pitch',
-    observation: 'read your engineering breakdown on scaling ledger idempotency during peak UPI flash sales',
-    painPoint: 'built a distributed payment webhook retry engine in Go & Redis that handles 35k events/sec with zero duplicate deliveries',
-    customHook: 'Loved your talk at GopherCon India on fault-tolerant microservices.'
-  },
-  {
-    id: 'row-102',
-    email: 'ananya.sharma@stripe.com',
-    firstName: 'Ananya',
-    lastName: 'Sharma',
-    company: 'Stripe',
-    contactTitle: 'Staff Software Engineer (College Alumna)',
-    role: 'Software Engineering Intern — Summer 2026',
-    jobId: 'JR-55104',
-    outreachType: 'referral_request',
-    observation: 'saw your team’s recent launch of real-time adaptive checkout routing across APAC merchants',
-    painPoint: 'shipped an open-source multi-currency checkout SDK in TypeScript (420+ GitHub stars) with automated latency failover',
-    customHook: 'As a fellow CSE junior from campus, your career path from college to Staff Engineer at Stripe is super inspiring!'
-  },
-  {
-    id: 'row-103',
-    email: 'maya.lin@linear.app',
-    firstName: 'Maya',
-    lastName: 'Lin',
-    company: 'Linear',
-    contactTitle: 'Head of Product Engineering',
-    role: 'Product Engineer Intern (Frontend / Sync Engine)',
-    jobId: 'LIN-INT-26',
-    outreachType: 'founder_pitch',
-    observation: 'studied how Linear’s local-first IndexedDB sync engine keeps keyboard navigation under 16ms',
-    painPoint: 'built a local-first collaborative issue triage app using CRDTs, React 19, and WebWorkers with instant offline sync',
-    customHook: 'I even prototyped a tiny keyboard-driven command bar inspired by Linear’s polish.'
-  },
-  {
-    id: 'row-104',
-    email: 'rohan.desai@databricks.com',
-    firstName: 'Rohan',
-    lastName: 'Desai',
-    company: 'Databricks',
-    contactTitle: 'University Talent Acquisition Lead',
-    role: 'Software Engineer — New Grad (Systems)',
-    jobId: 'DB-UNI-9021',
-    outreachType: 'recruiter_direct',
-    observation: 'noticed Databricks is expanding the Photon query execution & Lakehouse systems team for 2026 graduates',
-    painPoint: 'contributed vectorized parquet filter optimizations during Google Summer of Code, cutting query memory overhead by 28%',
-    customHook: 'Submitted my official portal application under Job ID DB-UNI-9021 earlier today.'
-  },
-  {
-    id: 'row-105',
-    email: 'vikram.iyer@cred.club',
-    firstName: 'Vikram',
-    lastName: 'Iyer',
-    company: 'CRED',
-    contactTitle: 'VP of Backend Engineering',
-    role: 'Backend SDE Intern (6 Months)',
-    jobId: 'CRED-BE-114',
-    outreachType: 'hm_cold_pitch',
-    observation: 'followed your architecture thread on real-time credit reward settlement and low-latency Kafka pipelines',
-    painPoint: 'architected a high-throughput event ingestion service in Go and Kafka that benchmarks 50k messages/sec on a single node',
-    customHook: 'Can join immediately for a 6-month semester internship with full NOC from my department.'
-  },
-  {
-    id: 'row-106',
-    email: 'claire.vance@vercel.com',
-    firstName: 'Claire',
-    lastName: 'Vance',
-    company: 'Vercel',
-    contactTitle: 'Senior Engineering Manager, DX & Build',
-    role: 'Software Engineer Intern — Developer Infrastructure',
-    jobId: 'VCL-DX-2026',
-    outreachType: 'hm_cold_pitch',
-    observation: 'explored your recent benchmarks on incremental Rust-powered bundler caching in Turborepo',
-    painPoint: 'created an AST-based dead-code analyzer and remote build cache CLI in Rust & TypeScript used by 15+ student hackathon teams',
-    customHook: 'Big fan of how Vercel turns complex edge infrastructure into zero-config developer ergonomics.'
-  },
-  {
-    id: 'row-107',
-    email: 'kabir.sen@perplexity.ai',
-    firstName: 'Kabir',
+    id: 'mba-101',
+    email: 'vikramaditya.s@mckinsey.com',
+    firstName: 'Vikramaditya',
     lastName: 'Sen',
-    company: 'Perplexity AI',
-    contactTitle: 'Founding Member of Technical Staff',
-    role: 'AI / Search Systems Intern',
-    jobId: 'PPLX-AI-09',
+    company: 'McKinsey & Company',
+    contactTitle: 'Associate Partner — Digital & Consumer Practice (B-School Alumnus)',
+    role: 'Summer Associate — Management Consulting (MBA 2026)',
+    jobId: 'MCK-SA-IND26',
+    outreachType: 'alumni_connect',
+    observation: 'read your recent practice report on GenAI unit-cost transformation and omnichannel margin expansion in Indian retail',
+    painPoint: 'led a pre-MBA cost-transformation workstream that streamlined credit underwriting workflows saving $1.2M annually',
+    customHook: 'As a fellow campus alumnus on the Placement Committee, I would be deeply grateful for a 12-minute coffee chat ahead of consulting shortlists.'
+  },
+  {
+    id: 'mba-102',
+    email: 'rohan.iyer@razorpay.com',
+    firstName: 'Rohan',
+    lastName: 'Iyer',
+    company: 'Razorpay',
+    contactTitle: 'VP of Product — Merchant Checkout (B-School Alumnus)',
+    role: 'Product Management Summer Intern (MBA 2026)',
+    jobId: 'RZP-PM-SUM26',
+    outreachType: 'hm_cold_pitch',
+    observation: 'analyzed Razorpay Magic Checkout’s 1-click RTO reduction strategy across D2C brands and enterprise merchants',
+    painPoint: 'drafted a 4-page Product Tear-Down & KPI sensitivity model on reducing UPI mandate drop-offs by 14% for recurring subscriptions',
+    customHook: 'Would love to share my 3-slide checkout funnel teardown and hear your perspective on B2B Fintech PM at Razorpay.'
+  },
+  {
+    id: 'mba-103',
+    email: 'aarav.singhania@peakxv.com',
+    firstName: 'Aarav',
+    lastName: 'Singhania',
+    company: 'Peak XV Partners',
+    contactTitle: 'Principal — Growth & Consumer Investments (Alumnus)',
+    role: 'MBA Investment Fellow / Summer Associate',
+    jobId: 'PXV-INV-2026',
+    outreachType: 'alumni_connect',
+    observation: 'read your investment thesis on vertical AI SaaS and capital-efficient consumer brands scaling across Tier-2 India',
+    painPoint: 'authored a 6-page market map & net-dollar-retention benchmark of 35 seed-to-Series-B vertical SaaS and D2C startups',
+    customHook: 'Would love a 12-minute coffee chat to share 2 high-conviction campus spinouts we evaluated in our student investment fund.'
+  },
+  {
+    id: 'mba-104',
+    email: 'kavita.deshmukh@unilever.com',
+    firstName: 'Kavita',
+    lastName: 'Deshmukh',
+    company: 'Hindustan Unilever (HUL)',
+    contactTitle: 'General Manager — Beauty & Wellbeing (B-School Alumna)',
+    role: 'ULIP Summer Intern — Brand Management & Category P&L',
+    jobId: 'HUL-ULIP-2026',
+    outreachType: 'referral_request',
+    observation: 'studied HUL’s premiumization portfolio strategy and quick-commerce pack architecture across metro dark stores',
+    painPoint: 'conducted a 400-consumer Conjoint pricing & pack-size elasticity audit across D2C personal care vs modern trade shelves',
+    customHook: 'As a National Finalist in our campus marketing case track, I would love your guidance on how HUL balances digital brand building with general trade depth.'
+  },
+  {
+    id: 'mba-105',
+    email: 'ananya.bose@zepto.now',
+    firstName: 'Ananya',
+    lastName: 'Bose',
+    company: 'Zepto',
+    contactTitle: 'Chief of Staff — Founder’s Office',
+    role: 'Founder’s Office — Strategy & New Initiatives (MBA)',
+    jobId: 'ZEP-FO-2026',
     outreachType: 'founder_pitch',
-    observation: 'tested your new real-time citation verification pipeline and sub-second streaming answer synthesis',
-    painPoint: 'built a hybrid BM25 + dense vector citation verifier in Python & FastAPI that cuts hallucinated citations by 41% on academic PDFs',
-    customHook: 'Put together a 90-second Loom demo and clean GitHub repo showing the benchmark results.'
+    observation: 'studied Zepto Pass retention mechanics and dark-store SKU assortment expansion into high-margin non-grocery categories',
+    painPoint: 'built a store-level unit economics & contribution-margin sensitivity model across 15 tier-1 quick-commerce micro-markets',
+    customHook: 'Happy to share the 5-slide unit-economics deck and SQL cohort analysis ahead of a quick 10-minute call.'
+  },
+  {
+    id: 'mba-106',
+    email: 'devansh.kapoor@gs.com',
+    firstName: 'Devansh',
+    lastName: 'Kapoor',
+    company: 'Goldman Sachs',
+    contactTitle: 'Executive Director — TMT & Consumer Investment Banking',
+    role: 'Investment Banking Summer Associate (MBA 2026)',
+    jobId: 'GS-IBD-SUM26',
+    outreachType: 'referral_request',
+    observation: 'studied your desk’s recent advisory work on cross-border SaaS M&A and domestic consumer-tech IPO valuations',
+    painPoint: 'constructed an integrated 3-statement LBO, DCF & accretion/dilution model for a $1.4B enterprise cloud take-private',
+    customHook: 'As a CFA Level II candidate from your alma mater, I would deeply value your referral guidance ahead of off-campus IBD interviews.'
+  },
+  {
+    id: 'mba-107',
+    email: 'rajeshwar.tata@tata.com',
+    firstName: 'Rajeshwar',
+    lastName: 'Rao',
+    company: 'Tata Administrative Services (TAS)',
+    contactTitle: 'VP — Group Strategy & Leadership Programs',
+    role: 'TAS Summer Associate — General Management & Group Strategy',
+    jobId: 'TAS-MBA-2026',
+    outreachType: 'recruiter_direct',
+    observation: 'followed Tata Group’s omnichannel synergy playbook across Titan, Trent (Zudio), and Tata Neu loyalty ecosystems',
+    painPoint: 'authored a store-expansion & working-capital efficiency benchmark comparing value-fashion retail formats across 25 cities',
+    customHook: 'Available for both the summer leadership cohort and any pre-summer 4-week strategic live project.'
   }
 ];
 
@@ -1331,145 +1246,81 @@ export interface PresetSheetPack {
 
 export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
   {
-    id: 'pack-mixed-2026',
-    name: '2026 Off-Campus SDE & Intern Target Sheet (7 Companies)',
-    badge: 'Default Pack',
-    description: 'Mix of Hiring Managers, Alumni Referrals, University Recruiters & Startup Engineers at Razorpay, Stripe, Linear, Databricks, CRED, Vercel & Perplexity.',
+    id: 'pack-mba-flagship',
+    name: '2026 Flagship MBA Off-Campus Target Sheet (7 B-School Leaders)',
+    badge: 'Default MBA Cohort',
+    description: 'Curated mix of MBB Consulting Partners, Fintech VPs of Product, VC Principals, FMCG Brand GMs, IB Directors & Founder’s Office leads.',
     rows: INITIAL_PROSPECTS
   },
   {
-    id: 'pack-alumni-referrals',
-    name: 'FAANG & Tier-1 Alumni Referral Tracker (4 Contacts)',
-    badge: 'Referral Focused',
-    description: 'Pre-mapped sheet for asking college seniors and alumni at Uber, Atlassian, Google, and Rippling for internal Job ID referrals.',
+    id: 'pack-mba-consulting',
+    name: 'MBB & Tier-1 Strategy Consulting Cohort (4 Firms)',
+    badge: 'Consulting Track',
+    description: 'Partner & B-School Alumni outreach sheet for McKinsey, BCG, Bain & Company, and Kearney Summer Associate & Strategy roles.',
     rows: [
       {
-        id: 'alum-1',
-        email: 'siddharth.k@uber.com',
-        firstName: 'Siddharth',
-        lastName: 'Kapoor',
-        company: 'Uber',
-        contactTitle: 'Senior Software Engineer (2022 Alumnus)',
-        role: 'SDE-1 — Mobility Matching (2026 Grad)',
-        jobId: 'UBER-JR-138402',
-        outreachType: 'referral_request',
-        observation: 'saw your team’s post on geo-sharded rider-driver dispatch optimization in Bengaluru',
-        painPoint: 'built a real-time spatial indexing simulator in Go using H3 hexagonal grids with <12ms p99 lookup latency',
-        customHook: 'We both worked on the college Coding Club judge platform during our undergrad!'
-      },
-      {
-        id: 'alum-2',
-        email: 'neha.verma@atlassian.com',
-        firstName: 'Neha',
-        lastName: 'Verma',
-        company: 'Atlassian',
-        contactTitle: 'P4 Software Engineer (2023 Alumna)',
-        role: 'Software Engineer Intern — Summer 2026',
-        jobId: 'ATL-R-49201',
-        outreachType: 'referral_request',
-        observation: 'loved reading about Atlassian’s migration to distributed GraphQL federation across Jira & Confluence',
-        painPoint: 'shipped a full-stack GraphQL schema linter and real-time collaborative markdown editor in React & TypeScript',
-        customHook: 'Heard about your journey from our campus placement cell mentorship session last semester.'
-      },
-      {
-        id: 'alum-3',
-        email: 'aditya.rao@rippling.com',
-        firstName: 'Aditya',
-        lastName: 'Rao',
-        company: 'Rippling',
-        contactTitle: 'Tech Lead, Unity Platform (Alumnus)',
-        role: 'Software Engineer — New Grad',
-        jobId: 'RIP-NG-8841',
-        outreachType: 'referral_request',
-        observation: 'followed how Rippling’s unified employee graph powers permissions and payroll rules across 30+ apps',
-        painPoint: 'designed a role-based policy evaluation engine in Python & PostgreSQL that resolves 10k permission checks in 8ms',
-        customHook: 'Would be super grateful for a quick referral check for Job ID RIP-NG-8841 if my profile looks solid.'
-      },
-      {
-        id: 'alum-4',
-        email: 'shruti.menon@google.com',
-        firstName: 'Shruti',
-        lastName: 'Menon',
-        company: 'Google',
-        contactTitle: 'Software Engineer III, Cloud Spanner',
-        role: 'Software Engineering University Graduate 2026',
-        jobId: 'GGL-UNI-77310',
+        id: 'cons-1',
+        email: 'vikramaditya.s@mckinsey.com',
+        firstName: 'Vikramaditya',
+        lastName: 'Sen',
+        company: 'McKinsey & Company',
+        contactTitle: 'Associate Partner — Digital & Consumer Practice (Alumnus)',
+        role: 'Summer Associate — Management Consulting',
+        jobId: 'MCK-SA-IND26',
         outreachType: 'alumni_connect',
-        observation: 'read the latest Cloud Spanner paper on lock-free distributed read transactions',
-        painPoint: 'implemented the Raft consensus protocol in Go with leader election, log compaction, and network partition tests',
-        customHook: 'Seeing an alumna from our department working on core distributed systems at Google is huge motivation.'
-      }
-    ]
-  },
-  {
-    id: 'pack-yc-startups',
-    name: 'YC & High-Growth Startup Direct Founder Pitches (4 Startups)',
-    badge: 'High Reply Rate',
-    description: 'Direct builder-to-founder pitches for high-agency internship and founding engineer roles where proof-of-work beats resume screens.',
-    rows: [
-      {
-        id: 'yc-1',
-        email: 'dev@supabase.io',
-        firstName: 'Paul',
-        lastName: 'Copplestone',
-        company: 'Supabase',
-        contactTitle: 'Co-Founder & CEO',
-        role: 'Junior Systems / DX Engineer Intern',
-        jobId: 'Direct Builder Pitch',
-        outreachType: 'founder_pitch',
-        observation: 'watched your launch week demo of Supabase Branching and edge pg_graphql',
-        painPoint: 'built an open-source Postgres schema diff visualizer and automatic RLS policy tester used by 300+ devs',
-        customHook: 'I already opened 2 merged PRs in the supabase-js client documentation last month.'
+        observation: 'read your recent report on GenAI unit-cost transformation in Indian retail banking',
+        painPoint: 'led a pre-MBA digital transformation workstream that automated credit underwriting workflows saving $1.2M annually',
+        customHook: 'As a fellow campus alumnus, I would be deeply grateful for a brief 12-minute coffee chat or off-campus referral guidance.'
       },
       {
-        id: 'yc-2',
-        email: 'founders@resend.com',
-        firstName: 'Zeno',
-        lastName: 'Rocha',
-        company: 'Resend',
-        contactTitle: 'Founder & CEO',
-        role: 'Frontend & DX Engineering Intern',
-        jobId: 'RES-DX-INTERN',
-        outreachType: 'founder_pitch',
-        observation: 'admire how React Email and Resend turned transactional email DX into a joy for developers',
-        painPoint: 'built an interactive cold-email deliverability & variable merge studio in React 19 and Tailwind CSS',
-        customHook: 'Put together 3 custom React Email templates ready to contribute to the community gallery.'
+        id: 'cons-2',
+        email: 'nandini.ratnam@bcg.com',
+        firstName: 'Nandini',
+        lastName: 'Ratnam',
+        company: 'Boston Consulting Group (BCG)',
+        contactTitle: 'Managing Director & Partner — Industrial Goods (Alumna)',
+        role: 'Summer Consultant — MBA 2026 Cohort',
+        jobId: 'BCG-SC-2026',
+        outreachType: 'alumni_connect',
+        observation: 'studied your whitepaper on green supply-chain decarbonization and EV battery localization economics',
+        painPoint: 'built a total-cost-of-ownership (TCO) & supplier localization model for commercial EV fleets across 8 states',
+        customHook: 'Heard your keynote at our B-School Leadership Conclave last semester—would love a 12-minute coffee chat.'
       },
       {
-        id: 'yc-3',
-        email: 'karan@sarvam.ai',
-        firstName: 'Karan',
-        lastName: 'Vaidya',
-        company: 'Sarvam AI',
-        contactTitle: 'Head of Engineering',
-        role: 'Applied AI & Backend Intern',
-        jobId: 'SRVM-2026-INT',
-        outreachType: 'founder_pitch',
-        observation: 'tested your low-latency Indic voice-to-voice API and bilingual reasoning models',
-        painPoint: 'fine-tuned a lightweight Hinglish intent classifier and streaming WebSocket voice pipeline with <320ms latency',
-        customHook: 'Can relocate to Bengaluru immediately for an in-office sprint.'
+        id: 'cons-3',
+        email: 'sidharth.malhotra@bain.com',
+        firstName: 'Sidharth',
+        lastName: 'Malhotra',
+        company: 'Bain & Company',
+        contactTitle: 'Partner — Private Equity & Consumer Products Practice',
+        role: 'Summer Associate — Management Consulting',
+        jobId: 'BAIN-SA-2026',
+        outreachType: 'referral_request',
+        observation: 'read Bain’s latest India Private Equity & Consumer report on commercial due diligence in healthcare and D2C',
+        painPoint: 'synthesized a commercial due-diligence (CDD) market sizing & cohort retention benchmark for a regional diagnostics chain',
+        customHook: 'Would be grateful for an internal referral check for Job ID BAIN-SA-2026 if my profile and case deck look strong.'
       },
       {
-        id: 'yc-4',
-        email: 'tara@posthog.com',
-        firstName: 'Tara',
-        lastName: 'lind',
-        company: 'PostHog',
-        contactTitle: 'Product Engineer Lead',
-        role: 'Product Engineer Intern (Full-Stack)',
-        jobId: 'PH-ENG-INT',
-        outreachType: 'founder_pitch',
-        observation: 'love PostHog’s transparent engineering handbook and how each small team ships end-to-end features',
-        painPoint: 'built a lightweight session-replay & funnel analytics SDK in TypeScript + ClickHouse for our college fest portal (40k users)',
-        customHook: 'Always ship with tests and love talking directly to users in support channels.'
+        id: 'cons-4',
+        email: 'gaurav.singhal@kearney.com',
+        firstName: 'Gaurav',
+        lastName: 'Singhal',
+        company: 'Kearney',
+        contactTitle: 'Principal — Strategic Operations & Procurement (Alumnus)',
+        role: 'MBA Summer Business Analyst / Associate',
+        jobId: 'KRNY-MBA-26',
+        outreachType: 'hm_cold_pitch',
+        observation: 'followed Kearney’s procurement margin-recovery framework for FMCG and retail manufacturing supply chains',
+        painPoint: 'modeled working-capital & inventory-turn optimization across 450 SKUs reducing stockout rates by 22%',
+        customHook: 'Available for both the summer consulting cohort and a 4-week pre-summer live case sprint.'
       }
     ]
   },
   {
     id: 'pack-mba-leadership',
-    name: 'MBA PM, Strategy & Founders’ Office Cohort (4 Companies)',
-    badge: 'MBA & PM Track',
-    description: 'Curated off-campus target list for MBA Summer Internships & Full-Time PM, Corporate Strategy, and Chief of Staff / Founders’ Office roles.',
+    name: 'MBA Product Management (PM) & Founder’s Office Cohort (4 Unicorns)',
+    badge: 'PM & Founder’s Office',
+    description: 'High-agency target list for MBA Summer Internships, Live Projects & Full-Time PM, Corporate Strategy, and Chief of Staff roles.',
     rows: [
       {
         id: 'mba-1',
@@ -1483,7 +1334,7 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
         outreachType: 'alumni_connect',
         observation: 'analyzed Razorpay Magic Checkout’s 1-click RTO reduction strategy across D2C merchants',
         painPoint: 'drafted a 4-page Product Tear-Down & KPI model on reducing UPI mandate drop-offs by 14% for subscription merchants',
-        customHook: 'Would love a 12-minute coffee chat to hear your perspective on transitioning from engineering to B2B Fintech PM at Razorpay.'
+        customHook: 'Would love a 12-minute coffee chat to hear your perspective on B2B Fintech Product Management at Razorpay.'
       },
       {
         id: 'mba-2',
@@ -1491,8 +1342,8 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
         firstName: 'Ananya',
         lastName: 'Bose',
         company: 'Zepto',
-        contactTitle: 'Chief of Staff — Founders’ Office',
-        role: 'Founders’ Office — Strategy & New Initiatives',
+        contactTitle: 'Chief of Staff — Founder’s Office',
+        role: 'Founder’s Office — Strategy & New Initiatives',
         jobId: 'ZEP-FO-2026',
         outreachType: 'founder_pitch',
         observation: 'studied Zepto Pass retention mechanics and dark-store SKU assortment expansion into non-grocery categories',
@@ -1501,37 +1352,37 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
       },
       {
         id: 'mba-3',
-        email: 'vikramaditya.s@mckinsey.com',
-        firstName: 'Vikramaditya',
-        lastName: 'Sen',
-        company: 'McKinsey & Company',
-        contactTitle: 'Associate Partner — Digital & AI Practice (Alumnus)',
-        role: 'Summer Associate — Management Consulting',
-        jobId: 'MCK-SA-IND26',
-        outreachType: 'referral_request',
-        observation: 'read your recent report on GenAI unit-cost transformation in Indian retail banking',
-        painPoint: 'led a pre-MBA digital transformation workstream that automated credit underwriting workflows saving $1.2M annually',
-        customHook: 'As a fellow campus alumnus, I would be deeply grateful for a brief coffee chat or off-campus referral guidance.'
-      },
-      {
-        id: 'mba-4',
         email: 'meera.kulkarni@uber.com',
         firstName: 'Meera',
         lastName: 'Kulkarni',
         company: 'Uber',
-        contactTitle: 'Head of Central Operations & Strategy',
+        contactTitle: 'Head of Central Operations & Strategy (Alumna)',
         role: 'MBA Strategy & Operations Intern',
         jobId: 'UBER-MBA-OPS26',
         outreachType: 'hm_cold_pitch',
         observation: 'followed Uber’s multi-modal fleet supply growth across EV 3-wheelers and intercity routes',
-        painPoint: 'published a driver-incentive elasticity & fleet utilization case study using public ride-hailing datasets',
-        customHook: 'Available for an immediate 8-week summer sprint or pre-placement live project.'
+        painPoint: 'published a driver-incentive elasticity & fleet utilization case study using ride-hailing cohort datasets',
+        customHook: 'Available for an immediate 8-week summer sprint or 4-week pre-placement live project.'
+      },
+      {
+        id: 'mba-4',
+        email: 'kartik.nair@swiggy.in',
+        firstName: 'Kartik',
+        lastName: 'Nair',
+        company: 'Swiggy (Instamart)',
+        contactTitle: 'AVP — Category Strategy & Monetization (Alumnus)',
+        role: 'MBA Product & Category Growth Intern',
+        jobId: 'SWG-INST-2026',
+        outreachType: 'referral_request',
+        observation: 'studied Instamart’s ad-monetization take-rate expansion and 24x7 dark-store utilization playbooks',
+        painPoint: 'designed a sponsored-search auction & cart-attach uplift model projected to increase AOV by ₹42',
+        customHook: 'Would love to share my 3-slide Instamart monetization teardown for a quick referral check.'
       }
     ]
   },
   {
     id: 'pack-mba-vc-ib',
-    name: 'MBA Venture Capital, PE & Corp Dev Cohort (4 Firms)',
+    name: 'MBA Venture Capital, PE, IB & Corp Dev Cohort (4 Firms)',
     badge: 'VC / PE / IB Track',
     description: 'High-conviction outreach for MBA Investment Analyst, VC Fellow, Private Equity Associate, and Corporate Development roles with thesis memos.',
     rows: [
@@ -1574,7 +1425,7 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
         jobId: 'GS-IBD-SUM26',
         outreachType: 'referral_request',
         observation: 'studied your team’s recent advisory work on cross-border SaaS M&A and domestic tech IPOs',
-        painPoint: 'constructed an integrated 3-statement LBO & DCF valuation model for a $1.4B public cloud infrastructuretake-private',
+        painPoint: 'constructed an integrated 3-statement LBO & DCF valuation model for a $1.4B public cloud infrastructure take-private',
         customHook: 'As a CFA Level II candidate from your alma mater, I would deeply value your guidance ahead of off-campus interviews.'
       },
       {
@@ -1662,24 +1513,24 @@ export const OFF_CAMPUS_PRESET_PACKS: PresetSheetPack[] = [
 export const INITIAL_TEMPLATES: EmailTemplate[] = [
   {
     id: 'tpl-hm-proof',
-    name: '01. Hiring Manager — Proof-of-Work Pitch',
-    categoryLabel: 'Best for Engineering & PM Leads',
-    description: 'High-signal cold email to a Hiring Manager or VP connecting their team’s roadmap with a concrete project or case tear-down you built.',
-    subjectTemplate: '{{TargetRole}} at {{Company}} — {{MyName}} (Built {{MatchedProject}})',
+    name: '01. VP / Hiring Manager — Strategic Case Tear-Down Pitch',
+    categoryLabel: 'Best for VPs of Product, Strategy & Brand Leads',
+    description: 'High-signal cold email to a VP, Partner, or Hiring Manager connecting their strategic roadmap with a tailored 3-slide case tear-down or model.',
+    subjectTemplate: '{{TargetRole}} at {{Company}} — {{MyName}} (Case Tear-Down: {{MatchedProject}})',
     bodyTemplate: `Hi {{FirstName}},
 
 I recently {{CompanyHook}}. {{CustomHook}}
 
-I am a final-year student ({{MyUniversity}} · {{MyHighlight}}) applying for the {{TargetRole}} role ({{JobId}}) at {{Company}}.
+I am an MBA candidate ({{MyUniversity}} · {{MyHighlight}}) applying for the {{TargetRole}} role ({{JobId}}) at {{Company}}.
 
-Because your team works closely on high-impact initiatives, I wanted to share relevant proof-of-work I recently put together: I {{MatchedProject}}.
+Because your team is driving high-leverage growth and margin initiatives, I put together a tailored brief relevant to {{Company}}: I {{MatchedProject}}.
 
 Quick links for a 30-second scan:
-• Resume / CV: {{ResumeLink}}
-• Work Sample / Deck / GitHub: {{GithubLink}}
-• Core Focus: {{MySkills}}
+• 1-Page MBA CV: {{ResumeLink}}
+• 3-Slide Case Tear-Down & Financial Model: {{GithubLink}}
+• Core Competencies: {{MySkills}}
 
-If my background aligns with what you need on the {{Company}} team, I would be thrilled to interview or complete a take-home case / technical challenge.
+If my background aligns with what you need on the {{Company}} team, I would welcome a brief 12-minute call or the opportunity to complete a live case exercise.
 
 Best regards,
 {{MyName}}
@@ -1687,27 +1538,27 @@ Best regards,
   },
   {
     id: 'tpl-referral-ask',
-    name: '02. Alumni / Employee — Zero-Friction Referral Ask',
-    categoryLabel: 'Best for Referrals (With Job ID)',
-    description: 'Polite, ultra-easy referral request for an employee or B-School/college alumnus, complete with Job ID, Resume link, and a ready-to-paste 3rd-person blurb.',
+    name: '02. B-School Alumnus — Zero-Friction Referral Ask',
+    categoryLabel: 'Best for Alumni & Partner Referrals (With Job ID)',
+    description: 'Polite, executive-ready referral request for a B-School alumnus or Principal, complete with Job ID, 1-page CV link, and a ready-to-paste 3rd-person referral blurb.',
     subjectTemplate: 'Quick referral request for {{TargetRole}} ({{JobId}}) at {{Company}}?',
     bodyTemplate: `Hi {{FirstName}},
 
 Hope you are having a great week at {{Company}}! {{CustomHook}}
 
-I am currently in {{MyUniversity}} ({{MyHighlight}}) and noticed {{Company}} has an opening for {{TargetRole}} (Job ID: {{JobId}}). Having {{CompanyHook}}, I would love to apply to this team.
+I am currently pursuing my MBA at {{MyUniversity}} ({{MyHighlight}}) and noticed {{Company}} has an opening for {{TargetRole}} (Job ID: {{JobId}}). Having {{CompanyHook}}, I would love to apply to this team.
 
-Since you work as {{ContactTitle}} at {{Company}}, would you be open to referring me for {{JobId}} if my profile looks strong to you?
+Since you serve as {{ContactTitle}} at {{Company}}, would you be open to referring me for {{JobId}} if my profile and case work look strong to you?
 
 To save your time, here is everything in one place:
-• Resume PDF: {{ResumeLink}}
-• Work Portfolio / Case Deck / GitHub: {{GithubLink}}
-• Highlight: I recently {{MatchedProject}}.
+• 1-Page MBA CV: {{ResumeLink}}
+• Case Deck & Strategic Tear-Down Vault: {{GithubLink}}
+• Relevant Execution: I recently {{MatchedProject}}.
 
-3rd-person blurb you can copy-paste if the portal asks:
-"{{MyName}} ({{MyUniversity}}, {{MyHighlight}}) brings strong hands-on experience in {{MySkills}}. They recently {{MatchedProject}} and would be a strong fit for {{TargetRole}} ({{JobId}})."
+3rd-person referral blurb you can copy-paste if the portal asks:
+"{{MyName}} ({{MyUniversity}}, {{MyHighlight}}) brings strong execution in {{MySkills}}. They recently {{MatchedProject}} and would be a strong fit for {{TargetRole}} ({{JobId}})."
 
-Totally understand if your referral queue is full right now—thank you so much either way!
+Completely understand if your referral queue is full right now—thank you so much either way!
 
 Warm regards,
 {{MyName}}`
@@ -1957,15 +1808,15 @@ export function parseCsvOrTsv(rawText: string): ProspectRow[] {
       firstName: cols[firstIdx] || 'Hiring',
       lastName: cols[lastIdx] || 'Lead',
       company: cols[companyIdx] || 'TechCorp',
-      contactTitle: cols[contactTitleIdx] || 'Engineering Manager',
-      role: cols[roleIdx] || 'SDE Intern / New Grad (2026)',
-      jobId: cols[jobIdIdx] || `REQ-2026-${100 + i}`,
+      contactTitle: cols[contactTitleIdx] || 'VP of Strategy & Product',
+      role: cols[roleIdx] || 'MBA Summer Associate / PM Intern (2026)',
+      jobId: cols[jobIdIdx] || `MBA-2026-${100 + i}`,
       outreachType: 'hm_cold_pitch',
-      observation: cols[obsIdx] || 'read your recent engineering blog post on scaling core backend services',
+      observation: cols[obsIdx] || 'analyzed your recent category expansion and unit-economics improvement across Tier-1 cohorts',
       painPoint:
         cols[painIdx] ||
-        'built a full-stack distributed task queue in Go & TypeScript handling 20k jobs/min',
-      customHook: cols[hookIdx] || 'Would love to contribute to your engineering team!'
+        'built a 3-slide market sizing, GTM & contribution-margin sensitivity model',
+      customHook: cols[hookIdx] || 'Would love to contribute to your strategy and product charter!'
     });
   }
   return parsed;
@@ -2009,12 +1860,12 @@ export const CONVERSION_PIPELINE_STAGES: Array<{
   },
   {
     id: 'case_tech_round',
-    label: '3. Case / Technical Round',
-    shortTitle: 'Case / Tech Round',
+    label: '3. Case / Guesstimate Round',
+    shortTitle: 'Case Round',
     checklist: [
-      'Shared 1-Page Executive Case Tear-Down / GitHub Prototype',
-      'Practiced 60-sec "Why Me + Why Company" intro script',
-      'Drilled MECE Product / GTM / System Design case prompt'
+      'Shared 1-Page Executive Case Tear-Down & Financial Model',
+      'Practiced 60-sec "Why MBA + Why Company" intro script',
+      'Drilled MECE Profitability / Market Entry / Product case prompt'
     ]
   },
   {
@@ -2496,7 +2347,7 @@ export function buildPrintableCaseMemoHtml(
 // 1. COMPENSATION & STIPEND BENCHMARK ENGINE
 // ==========================================
 export interface CompensationBenchmark {
-  roleCategory: 'mba_pm' | 'mba_strategy_fo' | 'mba_vc_ib' | 'mba_marketing_fmcg' | 'tech_sde';
+  roleCategory: 'mba_consulting' | 'mba_pm' | 'mba_strategy_fo' | 'mba_vc_ib' | 'mba_marketing_fmcg';
   roleCategoryLabel: string;
   internStipendMin: number; // in INR thousands / mo (k)
   internStipendMax: number;
@@ -2510,70 +2361,70 @@ export interface CompensationBenchmark {
 }
 
 export const COMPENSATION_BENCHMARKS: Record<string, CompensationBenchmark> = {
+  mba_consulting: {
+    roleCategory: 'mba_consulting',
+    roleCategoryLabel: 'Management Consulting & Corporate Strategy (MBB / Tier-1)',
+    internStipendMin: 150,
+    internStipendMax: 350,
+    internStipendMedian: 225,
+    fullTimeCtcMin: 28,
+    fullTimeCtcMax: 48,
+    fullTimeCtcMedian: 35,
+    ppoRatePercent: 84,
+    typicalBonusPercent: 25,
+    marketTrendInsight: 'MBB and Tier-1 strategy practices offer high summer-to-PPO conversion plus ₹3L–₹5L sign-on bonuses for top case performers.'
+  },
   mba_pm: {
     roleCategory: 'mba_pm',
-    roleCategoryLabel: 'Product Management (MBA / New Grad)',
+    roleCategoryLabel: 'Product Management (MBA PM / FinTech & Consumer)',
     internStipendMin: 100,
     internStipendMax: 250,
-    internStipendMedian: 160,
-    fullTimeCtcMin: 22,
-    fullTimeCtcMax: 40,
-    fullTimeCtcMedian: 28,
+    internStipendMedian: 165,
+    fullTimeCtcMin: 24,
+    fullTimeCtcMax: 42,
+    fullTimeCtcMedian: 30,
     ppoRatePercent: 78,
     typicalBonusPercent: 20,
-    marketTrendInsight: 'Fintech & AI platforms paying 15-20% premiums for technical PMs with SQL, API & wireframing background.'
+    marketTrendInsight: 'FinTech & consumer platforms pay 15–20% premiums for MBA PMs who pair customer funnel teardowns with SQL and pricing fluency.'
   },
   mba_strategy_fo: {
     roleCategory: 'mba_strategy_fo',
-    roleCategoryLabel: 'Founders’ Office, BizOps & Strategy',
-    internStipendMin: 80,
+    roleCategoryLabel: 'Founder’s Office, Chief of Staff & BizOps',
+    internStipendMin: 90,
     internStipendMax: 200,
-    internStipendMedian: 135,
-    fullTimeCtcMin: 18,
-    fullTimeCtcMax: 35,
-    fullTimeCtcMedian: 25,
+    internStipendMedian: 140,
+    fullTimeCtcMin: 20,
+    fullTimeCtcMax: 36,
+    fullTimeCtcMedian: 26,
     ppoRatePercent: 82,
-    typicalBonusPercent: 15,
-    marketTrendInsight: 'Series A/B startups frequently bundle early equity/ESOP pool grants (0.1–0.4%) with high PPO conversion.'
+    typicalBonusPercent: 18,
+    marketTrendInsight: 'Unicorns and Series B/C category leaders frequently bundle meaningful ESOP grants with direct CXO mentorship and fast-track P&L ownership.'
   },
   mba_vc_ib: {
     roleCategory: 'mba_vc_ib',
-    roleCategoryLabel: 'Venture Capital, PE, IB & Corp Dev',
-    internStipendMin: 120,
-    internStipendMax: 300,
-    internStipendMedian: 180,
-    fullTimeCtcMin: 24,
-    fullTimeCtcMax: 48,
-    fullTimeCtcMedian: 32,
-    ppoRatePercent: 65,
+    roleCategoryLabel: 'Venture Capital, Private Equity, IB & Corp Dev',
+    internStipendMin: 125,
+    internStipendMax: 320,
+    internStipendMedian: 190,
+    fullTimeCtcMin: 26,
+    fullTimeCtcMax: 52,
+    fullTimeCtcMedian: 34,
+    ppoRatePercent: 68,
     typicalBonusPercent: 35,
-    marketTrendInsight: 'Top tier micro-VCs and IB desks value proprietary deal memos, financial models, and network-driven deal sourcing.'
+    marketTrendInsight: 'Bulge-bracket IB desks and growth equity funds heavily reward proprietary sector deal memos, LBO/DCF rigor, and CFA credentials.'
   },
   mba_marketing_fmcg: {
     roleCategory: 'mba_marketing_fmcg',
-    roleCategoryLabel: 'Brand Management, FMCG & Category Growth',
-    internStipendMin: 75,
-    internStipendMax: 180,
-    internStipendMedian: 125,
-    fullTimeCtcMin: 18,
-    fullTimeCtcMax: 30,
-    fullTimeCtcMedian: 23,
-    ppoRatePercent: 85,
-    typicalBonusPercent: 18,
-    marketTrendInsight: 'D2C brands offering performance-based performance marketing and ROAS incentives alongside fixed CTC.'
-  },
-  tech_sde: {
-    roleCategory: 'tech_sde',
-    roleCategoryLabel: 'Software Development Engineer (SDE / Systems)',
-    internStipendMin: 80,
-    internStipendMax: 220,
-    internStipendMedian: 140,
-    fullTimeCtcMin: 16,
-    fullTimeCtcMax: 45,
-    fullTimeCtcMedian: 26,
-    ppoRatePercent: 88,
-    typicalBonusPercent: 12,
-    marketTrendInsight: 'High-throughput systems (Go/Rust/Kafka) and LLM infra commanding top 10% compensation brackets.'
+    roleCategoryLabel: 'FMCG, Brand Management & General Management (HUL / P&G / TAS)',
+    internStipendMin: 110,
+    internStipendMax: 250,
+    internStipendMedian: 160,
+    fullTimeCtcMin: 22,
+    fullTimeCtcMax: 36,
+    fullTimeCtcMedian: 28,
+    ppoRatePercent: 86,
+    typicalBonusPercent: 20,
+    marketTrendInsight: 'Flagship leadership programs (ULIP, P&G, TAS) provide the highest summer-to-PPO stability along with early regional P&L and brand ownership.'
   }
 };
 
@@ -2644,7 +2495,7 @@ ${params.studentName}`;
 // ==========================================
 export interface MockDrillQuestion {
   id: string;
-  category: 'behavioral' | 'product_case' | 'consulting_strategy' | 'technical_systems';
+  category: 'behavioral' | 'product_case' | 'consulting_strategy' | 'finance_valuation' | 'fmcg_brand';
   categoryLabel: string;
   question: string;
   targetSeconds: number;
@@ -2656,47 +2507,47 @@ export const MOCK_DRILL_BANK: MockDrillQuestion[] = [
   {
     id: 'drill-1',
     category: 'behavioral',
-    categoryLabel: 'Behavioral · High-Stakes Intro',
-    question: 'Walk me through your background and why this company/role is your #1 choice.',
+    categoryLabel: 'MBA Fit · Walk Me Through Your CV',
+    question: 'Walk me through your pre-MBA experience, why you pursued an MBA now, and why this role is your #1 choice.',
     targetSeconds: 90,
-    frameworkTip: 'Present → Past (1 key proof-of-work with metric) → Future alignment with company roadmap.',
-    sampleAnswerOutline: '1. Current B-school/engineering status & thesis. 2. Anchor on your strongest project or metric (e.g., cut drop-off by 14%). 3. Explicit reason why their specific product challenge excites you.'
+    frameworkTip: 'Pre-MBA Quantified Impact → MBA Pivot & Case/Club Proof → Why This Firm’s Charter Now.',
+    sampleAnswerOutline: '1. Pre-MBA impact (e.g., led digital credit transformation saving $1.2M/yr). 2. MBA specialization in Strategy & Product (Dean’s List, Case Winner). 3. Direct fit with your team’s current expansion roadmap.'
   },
   {
     id: 'drill-2',
-    category: 'behavioral',
-    categoryLabel: 'Behavioral · Conflict & Ownership',
-    question: 'Tell me about a time an initiative you led fell behind schedule or faced stakeholder pushback. How did you resolve it?',
-    targetSeconds: 120,
-    frameworkTip: 'Use STAR: Situation → Task → Action (Root cause analysis & alignment) → Result (Measured impact & lesson).',
-    sampleAnswerOutline: 'Never blame others; focus on how you surfaced the bottleneck early, aligned conflicting priorities via data, and delivered a de-scoped high-impact MVP on time.'
+    category: 'consulting_strategy',
+    categoryLabel: 'Consulting Case · Profitability & Market Entry',
+    question: 'A leading quick-commerce unicorn’s contribution margin dropped by 320 bps in Tier-1 metro dark stores while AOV stayed flat. How do you diagnose and restore profitability?',
+    targetSeconds: 150,
+    frameworkTip: 'MECE Profit Tree: Revenue Mix (Take-rate, Ad income, Private label share) vs Variable Cost (Dark-store spoilage, Rider surge incentives, Last-mile packaging).',
+    sampleAnswerOutline: '1. Segment by micro-market & SKU category. 2. Isolate gross margin dilution vs rider fulfillment cost spike during rain/peak hours. 3. Recommend high-margin category attachments + dynamic delivery fee thresholds.'
   },
   {
     id: 'drill-3',
     category: 'product_case',
-    categoryLabel: 'Product Management · Retention & Funnel',
-    question: 'Imagine user checkout drop-offs spiked by 8% over the last 14 days. How would you diagnose and solve this?',
+    categoryLabel: 'MBA Product Mgmt · Funnel & Monetization',
+    question: 'Merchant checkout conversion for recurring UPI Autopay mandates dropped by 11% over the last 30 days. How would you diagnose the root cause and ship a recovery plan?',
     targetSeconds: 150,
-    frameworkTip: 'MECE Funnel: Internal vs External → Platform / OS Segmentation → Payment Gateway / Step Level Analysis.',
-    sampleAnswerOutline: '1. Clarify scope (Android vs iOS, UPI vs Card). 2. Internal factors (recent deploy, SDK regression, server latency). 3. External factors (bank downtime, regulatory shifts). 4. Prioritize immediate hotfix + A/B test.'
+    frameworkTip: 'MECE Funnel Diagnostic: External (Issuer Bank/NPCI latency, Regulatory 2FA prompts) vs Internal (UX step friction, Retry timing, Merchant category mix).',
+    sampleAnswerOutline: '1. Clarify scope across bank handles and ticket sizes. 2. Pinpoint drop-off between mandate intent and biometric/PIN approval. 3. Propose smart fallback routing + 1-click mandate pre-validation.'
   },
   {
     id: 'drill-4',
-    category: 'consulting_strategy',
-    categoryLabel: 'Strategy & Ops · Market Entry & Unit Economics',
-    question: 'Should a quick-commerce unicorn expand into high-ticket consumer electronics next quarter? Walk through your decision framework.',
+    category: 'finance_valuation',
+    categoryLabel: 'IB / PE & VC · Valuation & Investment Thesis',
+    question: 'A profitable D2C personal care brand with ₹180 Cr ARR and 64% gross margin is raising a Series B or exploring a strategic FMCG buyout. How would you value the business and test unit-economics durability?',
     targetSeconds: 150,
-    frameworkTip: 'Framework: Strategic Fit (brand & user base) → Unit Economics (Take rate, AOV, RTO/theft risk) → Operational Feasibility (Dark store footprint, capital).',
-    sampleAnswerOutline: 'Evaluate margin upside vs working capital drag. Recommend a pilot with top 5 high-velocity SKUs in tier-1 micro-markets before full network rollout.'
+    frameworkTip: 'Triangulate Valuation (DCF + Precedent FMCG M&A Multiples + Public Comps) + Cohort Quality (M1/M6 Net Revenue Retention, Blended CAC vs LTV, Quick-Commerce vs Website channel mix).',
+    sampleAnswerOutline: '1. Audit channel concentration and repeat cohort retention (organic vs paid ROAS). 2. Model contribution margin CM1/CM2/CM3 after marketplace commissions. 3. Benchmark EV/Revenue (3.5x–5.0x) and EV/EBITDA multiples.'
   },
   {
     id: 'drill-5',
-    category: 'technical_systems',
-    categoryLabel: 'Technical / SDE · Architecture & Scaling',
-    question: 'How would you architect a distributed webhook dispatch engine that guarantees at-least-once delivery with zero duplicate executions?',
+    category: 'fmcg_brand',
+    categoryLabel: 'FMCG & Brand P&L · Omnichannel GTM',
+    question: 'You are the Brand Manager launching a premium ₹499 dermatologist-backed sunscreen for Hindustan Unilever. How do you design the channel GTM across Quick-Commerce, Modern Trade, and General Trade?',
     targetSeconds: 120,
-    frameworkTip: 'Idempotency Keys + Distributed Lock (Redis/Zookeeper) + Dead Letter Queue + Exponential Backoff.',
-    sampleAnswerOutline: 'Use SHA256 idempotency key per event, check Redis SETNX before processing, buffer events in Kafka partition, and route failures after 5 retries to DLQ.'
+    frameworkTip: '4Ps & Channel Architecture: Target Consumer Segmentation → Pack-Price Architecture by Channel → Trial Generation & Influencer/Derm Credibility → Distributor ROI.',
+    sampleAnswerOutline: '1. Launch 50g hero SKU on Quick-Commerce & Nykaa/Amazon for urban discovery (high gross margin). 2. Introduce ₹149 15g trial sachet-tube in Modern Trade & Chemist channels. 3. Track 60-day repeat rate and shelf off-take.'
   }
 ];
 
@@ -2845,36 +2696,36 @@ export interface ResumeVaultSlot {
 
 export const INITIAL_RESUME_VAULT: ResumeVaultSlot[] = [
   {
+    id: 'vault-strategy',
+    trackLabel: 'Management Consulting & Strategy',
+    targetRoleBadge: 'MBB & Strategy Track',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
+    extractedSkills: ['Market Entry', 'Unit Economics', 'Financial Modeling', 'P&L Ownership', 'M&A Due Diligence', 'MECE Structuring'],
+    atsKeywordsMatched: ['EBITDA Optimization', 'Commercial Due Diligence', 'Executive Decks']
+  },
+  {
     id: 'vault-pm',
     trackLabel: 'Product Management & Growth',
-    targetRoleBadge: 'PM & APM Track',
+    targetRoleBadge: 'MBA PM Track',
     primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-pm-2026',
-    extractedSkills: ['Product Strategy', 'SQL', 'GTM Strategy', 'A/B Testing', 'Funnel Analytics', 'PRDs'],
+    extractedSkills: ['Product Strategy', 'PRD & GTM', 'Funnel Analytics', 'SQL', 'Pricing & Monetization', 'Cohort Retention'],
     atsKeywordsMatched: ['User Retention', 'Cohort Analysis', 'Wireframing', 'Roadmapping']
   },
   {
-    id: 'vault-strategy',
-    trackLabel: 'Strategy, Consulting & Founders’ Office',
-    targetRoleBadge: 'Strategy & Chief of Staff',
-    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-strategy-2026',
-    extractedSkills: ['Financial Modeling', 'Unit Economics', 'Market Entry', 'Due Diligence', 'Executive Decks'],
-    atsKeywordsMatched: ['P&L Management', 'EBITDA Optimization', 'Competitive Benchmarking']
-  },
-  {
     id: 'vault-vc',
-    trackLabel: 'Venture Capital, PE & Corp Dev',
-    targetRoleBadge: 'VC & IB Track',
+    trackLabel: 'Venture Capital, PE & IB',
+    targetRoleBadge: 'IB / PE / VC Track',
     primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-vc-ib-2026',
-    extractedSkills: ['DCF & LBO', 'SaaS Metrics', 'Deal Sourcing', 'Valuation', 'Cap Tables'],
-    atsKeywordsMatched: ['LTV/CAC', 'Term Sheets', 'Due Diligence Memo']
+    extractedSkills: ['DCF & LBO Valuation', '3-Statement Modeling', 'SaaS Cohort Benchmarking', 'Deal Sourcing', 'Term Sheets', 'Due Diligence'],
+    atsKeywordsMatched: ['LTV/CAC', 'Term Sheets', 'Investment Committee Memo']
   },
   {
-    id: 'vault-tech',
-    trackLabel: 'Full-Stack & Systems Engineering',
-    targetRoleBadge: 'SDE / AI Track',
-    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-sde-backend-2026',
-    extractedSkills: ['Go', 'TypeScript', 'Distributed Systems', 'PostgreSQL', 'Redis', 'Kafka'],
-    atsKeywordsMatched: ['Low-Latency', 'Microservices', 'Docker', 'REST/gRPC']
+    id: 'vault-fmcg',
+    trackLabel: 'FMCG, Brand Management & GenMan',
+    targetRoleBadge: 'Brand & TAS Track',
+    primaryHostedUrl: 'https://drive.google.com/file/d/tanmay-agarwal-mba-brand-genman-2026',
+    extractedSkills: ['Brand P&L', 'Retail GTM & Distribution', 'Category Assortment', 'Pricing Elasticity', 'Consumer Insights', 'Quick-Commerce'],
+    atsKeywordsMatched: ['Channel Architecture', 'Modern Trade', 'SKU Rationalization', 'Brand Equity']
   }
 ];
 
